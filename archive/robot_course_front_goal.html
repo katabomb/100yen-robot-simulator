@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>100均ロボシミュレーター・コース試作</title>
+<style>
+body{margin:0;padding:8px;font:14px sans-serif;background:#f4f4f2;color:#222}
+button,input{font:inherit;margin:2px}
+input{width:4em}
+canvas{display:block;max-width:100%;background:#fff;border:1px solid #bbb;margin-top:6px}
+pre{margin:6px 0;font:13px/1.5 monospace;white-space:pre-wrap}
+</style></head><body>
+<h3>100均ロボシミュレーター・コース試作</h3><div id="bar"></div>
+<canvas id="cv" width="900" height="480"></canvas>
+<pre id="info"></pre>
+<pre id="rep"></pre>
+<script>
+// ===== 設定（単位: 1マス=1cm, 質量はg, 線密度1g/cm） =====
+const LAM=1, G=981;
+const P={dt:1/60,sub:8,it:4,minL:0.25,hz:1000,zeta:2,chz:120,czeta:3,mu:0.6,muS:0,skin:0.05,capR:0.005,margin:2,pen:1,maxPush:300};
+let W=null, js, cs, running=false, cur='t1a', acc=0, last=0, msg='', stepMs=0, lastH=P.dt/8;
+
+function soft(hz,z,h){const w=2*Math.PI*hz,a1=2*z+h*w,a2=h*w*a1,a3=1/(1+a2);return{bias:w/a1,ms:a2*a3,is:a3};}
+const rot=(b,l)=>[b.c*l[0]-b.s*l[1],b.s*l[0]+b.c*l[1]];
+const wp=(b,l)=>{const r=rot(b,l);return[b.x+r[0],b.y+r[1]];};
+const lpf=(b,p)=>{const dx=p[0]-b.x,dy=p[1]-b.y;return[b.c*dx+b.s*dy,-b.s*dx+b.c*dy];};
+
+// ===== 剛体（世界座標の線分から質量・重心・慣性を自動計算） =====
+function mkBody(segs,o={}){
+  let m=0,cx=0,cy=0;
+  for(const[a,b,c,d]of segs){const L=Math.hypot(c-a,d-b),mi=LAM*L;m+=mi;cx+=mi*(a+c)/2;cy+=mi*(b+d)/2;}
+  if(m>0){cx/=m;cy/=m;}else{cx=o.x||0;cy=o.y||0;}
+  let I=0;
+  for(const[a,b,c,d]of segs){const L=Math.hypot(c-a,d-b),mi=LAM*L;I+=mi*(L*L/12+((a+c)/2-cx)**2+((b+d)/2-cy)**2);}
+  const ls=segs.map(([a,b,c,d])=>[a-cx,b-cy,c-cx,d-cy]),pts=[];
+  for(const s of ls){pts.push([s[0],s[1]],[s[2],s[3]]);}
+  const dyn=!o.st&&m>0;
+  const B={x:cx,y:cy,c:1,s:0,vx:0,vy:0,w:0,m,I,im:dyn?1/m:0,ii:dyn&&I>0?1/I:0,segs:ls,pts,st:!dyn,th:0,pc:1,ps:0};
+  W.bodies.push(B);return B;
+}
+function pin(a,b,px,py){W.pins.push({a,b,la:lpf(a,[px,py]),lb:lpf(b,[px,py]),ix:0,iy:0});}
+function motor(r,b,w,max){W.motors.push({r,b,w,max,imp:0});}
+function mst(pts){ // ユークリッド最小全域木（Prim法, 同距離は番号順で決定）
+  const n=pts.length,used=new Set([0]),E=[];
+  while(used.size<n){let best=null;
+    for(const i of used)for(let j=0;j<n;j++){if(used.has(j))continue;
+      const d=(pts[i][0]-pts[j][0])**2+(pts[i][1]-pts[j][1])**2;
+      if(!best||d<best.d||(d===best.d&&(i<best.i||(i===best.i&&j<best.j))))best={d,i,j};}
+    used.add(best.j);E.push([...pts[best.i],...pts[best.j]]);}
+  return E;
+}
+
+// ===== 拘束 =====
+function app(b,r,px,py,sg=1){b.vx+=sg*b.im*px;b.vy+=sg*b.im*py;b.w+=sg*b.ii*(r[0]*py-r[1]*px);}
+function solvePin(j,bias){
+  const A=j.a,B=j.b,ra=rot(A,j.la),rb=rot(B,j.lb);
+  const cx=B.vx-B.w*rb[1]-A.vx+A.w*ra[1],cy=B.vy+B.w*rb[0]-A.vy-A.w*ra[0];
+  let bx=0,by=0,ms=1,is=0;
+  if(bias){bx=js.bias*(B.x+rb[0]-A.x-ra[0]);by=js.bias*(B.y+rb[1]-A.y-ra[1]);ms=js.ms;is=js.is;}
+  const k11=A.im+B.im+A.ii*ra[1]**2+B.ii*rb[1]**2,k12=-A.ii*ra[0]*ra[1]-B.ii*rb[0]*rb[1],k22=A.im+B.im+A.ii*ra[0]**2+B.ii*rb[0]**2;
+  const det=k11*k22-k12*k12;if(det<1e-12)return;
+  const rx=cx+bx,ry=cy+by;
+  const ix=-ms*(k22*rx-k12*ry)/det-is*j.ix,iy=-ms*(-k12*rx+k11*ry)/det-is*j.iy;
+  j.ix+=ix;j.iy+=iy;app(A,ra,ix,iy,-1);app(B,rb,ix,iy,1);
+}
+function dcMotor(r,b,rpm,dir){motor(r,b,dir*rpm*Math.PI/30,8250/rpm*10000);W.motors.at(-1).dc=true;}
+function solveMotor(m,h){
+  const R=m.r,B=m.b,k=R.ii+B.ii;if(k<=0)return;
+  const mx=m.max*h,old=m.imp;
+  const soft=m.dc?Math.abs(m.w)/mx:0;
+  m.imp=Math.max(-mx,Math.min(mx,old-(B.w-R.w-m.w+soft*old)/(k+soft)));
+  const i=m.imp-old;R.w-=R.ii*i;B.w+=B.ii*i;
+}
+// ===== 点–線分の接触（地面・段差の頂点・ストッパー共通の拘束力計算）=====
+// 接触 c = 点B(c.b,c.lb) と、線分AC(c.a,c.la)-(c.c,c.lc) の片側拘束 sep>=skin。s は線分のどちら側を使うか(+1/-1)。
+function ptVel(b,p){return[b.vx-b.w*(p[1]-b.y),b.vy+b.w*(p[0]-b.x)];}
+function psGeom(c){
+  const pa=wp(c.a,c.la),pc=wp(c.c,c.lc),pb=wp(c.b,c.lb),dx=pc[0]-pa[0],dy=pc[1]-pa[1],L=Math.hypot(dx,dy),bx=pb[0]-pa[0],by=pb[1]-pa[1];
+  let ex=1,ey=0,t=0,lo=0,hi=1;
+  if(L>1e-9){ex=dx/L;ey=dy/L;t=(bx*ex+by*ey)/L;lo=-(c.e0||0)/L;hi=1+(c.e1||0)/L;}   // e0,e1: 凹の継ぎ目で、隣の線分の長さまで平面を延長
+  const tc=Math.min(hi,Math.max(lo,t)),inside=(tc===t&&L>1e-9);let nx,ny,sep;
+  if(inside){nx=-ey*c.s;ny=ex*c.s;sep=bx*nx+by*ny;}                        // 線分の中ほど: 線分の法線（有限線分。延長線上では接触しない）
+  else if((t<lo&&(c.e0||c.n0))||(t>hi&&(c.e1||c.n1))){nx=-ey*c.s;ny=ex*c.s;sep=Infinity;} // 延長の外、または凸の継ぎ目の終端側(次の線分が担当): 接触なし
+  else{const vx=bx-tc*dx,vy=by-tc*dy,dd=Math.hypot(vx,vy);                  // 端の外側: 端点を中心とする丸い面（回り込みを許す）
+    if(dd>1e-9){nx=vx/dd;ny=vy/dd;sep=dd;}else{nx=-ey*c.s;ny=ex*c.s;sep=0;}}
+  return{pa,pb,pc,n:[nx,ny],tc,sep,inside,e:[ex,ey],d:-bx*ey+by*ex};
+}
+function pjE(a,pa,b,pb,c,pc,dir,t){ // 1行のヤコビアン。B:+dir, A:-(1-t)dir, C:-t dir。同じ剛体の項は合算（スライダーと共通）
+  const E=[],add=(bd,p,w)=>{let e=E.find(q=>q.b===bd);if(!e)E.push(e={b:bd,lx:0,ly:0,an:0});
+    e.lx+=w*dir[0];e.ly+=w*dir[1];e.an+=w*((p[0]-bd.x)*dir[1]-(p[1]-bd.y)*dir[0]);};
+  add(b,pb,1);if(t!==1)add(a,pa,-(1-t));if(t!==0)add(c,pc,-t);return E;
+}
+function rowK(E){let K=0;for(const e of E)K+=e.b.im*(e.lx*e.lx+e.ly*e.ly)+e.b.ii*e.an*e.an;return K;}
+function rowV(E){let v=0;for(const e of E)v+=e.lx*e.b.vx+e.ly*e.b.vy+e.an*e.b.w;return v;}
+function solveContact(c,bias,h){
+  const g=psGeom(c),mu=c.k===2?P.muS:P.mu;if(!isFinite(g.sep)){c.an=c.at=0;return;}
+  if(mu>0){const E=pjE(c.a,g.pa,c.b,g.pb,c.c,g.pc,[-g.n[1],g.n[0]],g.tc),K=rowK(E); // 摩擦（接線方向。線分上の材料点に対する相対滑り）
+    if(K>1e-12){const mf=mu*c.an,na=Math.max(-mf,Math.min(mf,c.at-rowV(E)/K)),i=na-c.at;c.at=na;applyS(E,i);}}
+  if(!g.inside&&g.sep>P.capR){ // 丸い面への推測接触: 1サブステップの相対移動の間に実際に許容幅へ入るときだけ拘束する（かすめて通るだけなら減速させない）
+    const va=ptVel(c.a,g.pa),vc=ptVel(c.c,g.pc),vb=ptVel(c.b,g.pb),wx=(vb[0]-(1-g.tc)*va[0]-g.tc*vc[0])*h,wy=(vb[1]-(1-g.tc)*va[1]-g.tc*vc[1])*h,ww=wx*wx+wy*wy,rx=g.n[0]*g.sep,ry=g.n[1]*g.sep;
+    const tau=ww>1e-18?Math.min(1,Math.max(0,-(rx*wx+ry*wy)/ww)):0;
+    if(Math.hypot(rx+tau*wx,ry+tau*wy)>=P.capR){c.an=0;return;}}
+  const E=pjE(c.a,g.pa,c.b,g.pb,c.c,g.pc,g.n,g.tc),K=rowK(E);if(K<1e-12)return;   // 法線（片側）
+  const sep=g.sep-(g.inside?P.skin:P.capR);let bs=0,ms=1,is=0;   // 面は許容幅skin、丸い面(端点)はごく小さな半径capR（継ぎ目の「こぶ」で引っ掛からない）
+  if(sep>0)bs=sep/h;else if(bias){bs=Math.max(cs.bias*sep,-P.maxPush);ms=cs.ms;is=cs.is;}
+  let i=-ms*(rowV(E)+bs)/K-is*c.an;const na=Math.max(c.an+i,0);i=na-c.an;c.an=na;applyS(E,i);
+}
+function stopper(b,p,side=0){W.stoppers.push({b,lb:lpf(b,p),side});} // side: 初期に線上で接しているとき、どちら側を塞ぐか(+1/-1)
+// 3点スライダー: 点Bから直線ACまでの符号付き距離 d=0。A,B,Cはどの剛体上でもよい（同じ剛体に複数あれば自動で合算）
+function slider(a,pa,b,pb,c,pc){const j={a,b,c,la:lpf(a,pa),lb:lpf(b,pb),lc:lpf(c,pc),i:0,n:[0,1],eL:[1,0],fz:false};j.n=sliderGeom(j).n;W.sliders.push(j);}
+function sliderGeom(j){
+  const pa=wp(j.a,j.la),pb=wp(j.b,j.lb),pc0=wp(j.c,j.lc),dx=pc0[0]-pa[0],dy=pc0[1]-pa[1],L=Math.hypot(dx,dy),bx=pb[0]-pa[0],by=pb[1]-pa[1],frozen=L<P.minL;
+  if(frozen!==j.fz){j.fz=frozen;j.i=0;}          // 拘束の形が切り替わるとき、古い累積インパルスは捨てる
+  let ex,ey,Lg=L,pc=pc0,cb=j.c;
+  if(frozen){const r=rot(j.a,j.eL);ex=r[0];ey=r[1];Lg=P.minL;pc=[pa[0]+ex*Lg,pa[1]+ey*Lg];cb=j.a;} // ACが近すぎる: ガイド方向をAの剛体に固定した仮想のCで処理（力は剛体Aに閉じるので運動量・角運動量が保たれる）
+  else{ex=dx/L;ey=dy/L;j.eL=[j.a.c*ex+j.a.s*ey,-j.a.s*ex+j.a.c*ey];}
+  let n=[-ey,ex];if(n[0]*j.n[0]+n[1]*j.n[1]<0)n=[ey,-ex];j.n=n;   // nの向きは前回と揃える(累積インパルスの符号を保つ)
+  return{pa,pb,pc,cb,n,t:(bx*ex+by*ey)/Lg,L,d:bx*n[0]+by*n[1],frozen};
+}
+function sliderJ(j,g){return pjE(j.a,g.pa,j.b,g.pb,g.cb,g.pc,g.n,g.t);}
+function applyS(E,i){for(const e of E){e.b.vx+=e.b.im*e.lx*i;e.b.vy+=e.b.im*e.ly*i;e.b.w+=e.b.ii*e.an*i;}}
+function solveSlider(j,bias){
+  const g=sliderGeom(j),E=sliderJ(j,g);let cd=0,K=0;
+  for(const e of E){cd+=e.lx*e.b.vx+e.ly*e.b.vy+e.an*e.b.w;K+=e.b.im*(e.lx*e.lx+e.ly*e.ly)+e.b.ii*e.an*e.an;}
+  if(K<1e-12)return;
+  let bs=0,ms=1,is=0;if(bias){bs=Math.max(-P.maxPush,Math.min(P.maxPush,js.bias*g.d));ms=js.ms;is=js.is;}
+  const i=-ms*(cd+bs)/K-is*j.i;j.i+=i;applyS(E,i);
+}
+function solveAll(bias,h){
+  for(const j of W.pins)solvePin(j,bias);
+  for(const j of W.sliders)solveSlider(j,bias);
+  for(const m of W.motors)solveMotor(m,h);
+  for(const c of W.cons)solveContact(c,bias,h);
+}
+
+// ===== 接触の生成（バー端点 対 地面線分。毎フレーム作り直し、累積インパルスは引き継ぐ） =====
+function gen(){ // 接触候補の生成（毎フレーム）。拘束力の計算は solveContact に共通化
+  const old=new Map(W.cons.map(c=>[c.key,c])),side=new Map(),cons=[],G=W.gb,gs=W.ground,n=gs.length;
+  const mk=(key,k,a,la,c,lc,b,lb,sd)=>{const o=old.get(key);return{key,k,a,la,c,lc,b,lb,s:sd,an:o?o.an:0,at:o?o.at:0};};
+  const acc=c=>{const g=psGeom(c),va=ptVel(c.a,g.pa),vc=ptVel(c.c,g.pc),vb=ptVel(c.b,g.pb); // 相対速度に応じて候補範囲を広げる（高速時のすり抜け防止）
+    const vx=vb[0]-(1-g.tc)*va[0]-g.tc*vc[0],vy=vb[1]-(1-g.tc)*va[1]-g.tc*vc[1];
+    return g.sep<=P.margin+2*P.dt*Math.hypot(vx,vy)&&g.sep>=-P.pen?g:null;};
+  // (1) 動く点 × 地面の折れ線（地面は固体が進行方向の右側。法線は左側=+1固定）
+  const ln=g=>Math.hypot(g[2]-g[0],g[3]-g[1]),cr=i=>(gs[i][2]-gs[i][0])*(gs[i+1][3]-gs[i+1][1])-(gs[i][3]-gs[i][1])*(gs[i+1][2]-gs[i+1][0]); // cr>0: 凹(左折)
+  const jn=gs.map((g,i)=>i+1<n&&Math.hypot(g[2]-gs[i+1][0],g[3]-gs[i+1][1])<1e-9),jp=gs.map((g,i)=>i>0&&jn[i-1]);
+  W.bodies.forEach((b,bi)=>{if(b.st)return;b.pts.forEach((l,pi)=>{gs.forEach((g,gi)=>{
+    const c=mk(`g:${bi}:${pi}:${gi}`,0,G,[g[0],g[1]],G,[g[2],g[3]],b,l,1);
+    if(jp[gi]&&cr(gi-1)>1e-9)c.e0=ln(gs[gi-1]);                  // 凹(谷)の継ぎ目: 両側の平面を隣の線分の範囲まで延長（跨ぐ間も支える）
+    if(jn[gi]){if(cr(gi)>1e-9)c.e1=ln(gs[gi+1]);else c.n1=true;}  // 凸(山)・平らな継ぎ目: 終端側の丸い面は次の線分の始点側だけが担当（二重計上の防止）
+    if(cur==='trial'&&gi===n-1){const q=wp(b,l);if(q[1]>0|| (q[0]<W.goal&&!old.has(c.key)))return;}
+    if(acc(c))cons.push(c);});});});
+  // 点Bと線分の組。側(s)は、前フレームの記憶 > 現在の位置関係 > 指定(hint) の順で決める。中ほどの接触だけ記憶する
+  const pair=(key,k,a,la,c2,lc,b,lb,hint,onlyInside)=>{
+    const c=mk(key,k,a,la,c2,lc,b,lb,1),g0=psGeom(c);if(onlyInside&&!g0.inside)return;
+    let sd=W.side.get(key);
+    if(!(g0.inside&&sd!==undefined))sd=Math.abs(g0.d)>1e-6?Math.sign(g0.d):hint(g0);
+    c.s=sd;const q=acc(c);if(!q)return;if(q.inside)side.set(key,sd);cons.push(c);};
+  // (2) 地面の凸な頂点 × バーの途中（バーの端は(1)が担当するので中ほどだけ）
+  for(let gi=0;gi+1<n;gi++){if(!jn[gi])continue;const g=gs[gi],h2=gs[gi+1];
+    if((g[2]-g[0])*(h2[3]-h2[1])-(g[3]-g[1])*(h2[2]-h2[0])>=-1e-9)continue;
+    W.bodies.forEach((b,bi)=>{if(b.st)return;b.segs.forEach((sg,si)=>pair(`v:${gi}:${bi}:${si}`,1,b,[sg[0],sg[1]],b,[sg[2],sg[3]],G,[g[2],g[3]],q=>q.e[0]>=0?1:-1,true));});}
+  // (3) ストッパー × 他の剛体のバー（自分が属する剛体は除く。端の外側も丸い面で扱う）
+  W.stoppers.forEach((st,k)=>W.bodies.forEach((b,bi)=>{if(b===st.b)return;
+    b.segs.forEach((sg,si)=>pair(`s:${k}:${bi}:${si}`,2,b,[sg[0],sg[1]],b,[sg[2],sg[3]],st.b,st.lb,()=>st.side||1,false));}));
+  W.cons=cons;W.side=side;
+}
+function step(){
+  const h=P.dt/P.sub;lastH=h;gen();js=soft(Math.min(P.hz,0.25/h),P.zeta,h);cs=soft(Math.min(P.chz,0.25/h),P.czeta,h);
+  for(let k=0;k<P.sub;k++){
+    for(const b of W.bodies)if(!b.st)b.vy-=W.g*h;
+    for(const j of W.pins){app(j.a,rot(j.a,j.la),j.ix,j.iy,-1);app(j.b,rot(j.b,j.lb),j.ix,j.iy,1);}
+    for(const j of W.sliders)applyS(sliderJ(j,sliderGeom(j)),j.i);
+    for(const m of W.motors){m.r.w-=m.r.ii*m.imp;m.b.w+=m.b.ii*m.imp;}
+    for(const c of W.cons){const g=psGeom(c);if(!isFinite(g.sep)){c.an=c.at=0;continue;}applyS(pjE(c.a,g.pa,c.b,g.pb,c.c,g.pc,g.n,g.tc),c.an);applyS(pjE(c.a,g.pa,c.b,g.pb,c.c,g.pc,[-g.n[1],g.n[0]],g.tc),c.at);}
+    for(let q=0;q<P.it;q++)solveAll(true,h);
+    for(const b of W.bodies){if(b.st)continue;
+      b.x+=b.vx*h;b.y+=b.vy*h;const d=b.w*h,c2=b.c-d*b.s,s2=b.s+d*b.c,n=Math.hypot(c2,s2);b.c=c2/n;b.s=s2/n;}
+    for(let q=0;q<P.it;q++)solveAll(false,h);
+  }
+  for(const b of W.bodies)if(!b.st){const d=Math.atan2(b.pc*b.s-b.ps*b.c,b.pc*b.c+b.ps*b.s);b.th+=d;b.pc=b.c;b.ps=b.s;} // 回転角の積算（巻き付きなし）
+  W.t+=P.dt;
+}
+
+// ===== シーン =====
+const S={
+ t1a(){W.ground=[[-600,0,600,0]];const a=20*Math.PI/180,dx=10*Math.cos(a),dy=10*Math.sin(a);
+   mkBody([[-dx,20-dy,dx,20+dy]]);W.cy=15;W.sc=9;},
+ slope(k){W.ground=[[-600,600*k,600,-600*k]];const L=Math.hypot(1,k),d=[1/L,-k/L],n=[k/L,1/L];
+   const cx=0.3*n[0],cy=0.3*n[1];
+   mkBody([[cx-10*d[0],cy-10*d[1],cx+10*d[0],cy+10*d[1]]]);W.follow=W.bodies[0];W.cy=5;W.sc=9;},
+ t1b(){S.slope(0.5);}, t1c(){S.slope(0.7);},
+ t2(){const th=10*Math.PI/180,px=0,py=40,a=mkBody([],{st:1,x:px,y:py});
+   const b=mkBody([[px,py,px+20*Math.sin(th),py-20*Math.cos(th)]]);pin(a,b,px,py);
+   W.pend={b,px,py,phi:null,cr:[]};W.cy=25;W.sc=8;},
+ t3(){W.g=0;const ch=mkBody(mst([[-8,0],[8,0],[0,6]])),bar=mkBody([[8,0,22,0]]);
+   pin(ch,bar,8,0);motor(ch,bar,3,1e6);W.cy=0;W.sc=10;}
+};
+
+const CW={r:5,T:2,dir:1};
+S.walk=function(){
+ const r=CW.r, a=0, H=6.8*r+0.2; const p=(x,y)=>[x*r,H-y*r];
+ const A=p(1,0), O=p(0,0), ch=mkBody([[...p(-2,0),...p(2,0)]]), cr=mkBody([[...O,...A]]);pin(ch,cr,...O);dcMotor(ch,cr,60/CW.T,CW.dir);
+ const feet=[];
+ for(const z of [1,-1]){const dx=2*z-1,d=Math.abs(dx),h=Math.sqrt(6.25-d*d/4),bx=(1+2*z)/2,by=-z*h*dx/d,cx=2*bx-1,cy=2*by;
+ const B=p(bx,by),C=p(cx,cy),D=p(bx-4*z,by),E=p(cx-4*z,cy),P0=p(2*z,0),Q=p(-2*z,0);
+ const F=p(cx+1.2*z,cy+6.8),J=p(cx+1.2*z,cy),K=p(cx-5.2*z,cy),G0=p(cx-5.2*z,cy+6.8);
+ const rod=mkBody([[...A,...C]]),rock=mkBody([[...P0,...B]]),rock2=mkBody([[...Q,...D]]),cross=mkBody([[...B,...D]]),ext=mkBody([[...D,...E]]),leg=mkBody([[...F,...J],[...J,...K],[...K,...G0]]);
+ // D-E is rigidly collinear with Q-D? No: parallel to B-C, enforced by B-D-E-C parallelogram.
+ pin(cr,rod,...A);pin(ch,rock,...P0);pin(rock,rod,...B);pin(ch,rock2,...Q);pin(rock2,cross,...D);pin(cross,rod,...B);pin(cross,ext,...D);pin(ext,leg,...E);pin(rod,leg,...C);
+ for(const f of [F,G0])feet.push({b:leg,l:lpf(leg,f)});leg.col=z===1?'#365c99':'#269b80';for(const b of [rod,rock,rock2,cross,ext])b.col=leg.col;
+ }
+ // lower whole assembly until lowest foot is just above ground
+ const low=Math.min(...feet.map(f=>wp(f.b,f.l)[1]));for(const b of W.bodies)b.y+=.1-low;
+ W.ground=[[-3000,0,3000,0]];W.follow=ch;W.cy=25;W.sc=6;cr.col='#d33';W.refs={body:ch,cr,feet};const x0=ch.x;let tilt=0;
+ W.hook=()=>{tilt=Math.max(tilt,Math.abs(ch.th));};W.extra=()=>`移動距離 ${(ch.x-x0).toFixed(2)} cm / 最大傾き ${(tilt*180/Math.PI).toFixed(2)}°`;
+ W.probe=()=>Math.max(0,...feet.map(f=>-wp(f.b,f.l)[1]));W.probeName='脚先のめり込み(cm)';
+};
+
+const BC={r:8,rpm:300,lean:3,leg:9,width:24,dir:1};
+S.brush=()=>{const {r,rpm,lean,leg,width,dir}=BC,H=leg+.1,O=[0,H];const axes=[[-width/2,H],O,[width/2,H]],stops=axes.filter((_,i)=>i!==1).map(([x,y])=>[x-lean*.8,y+.08]);const body=mkBody(mst([...axes,...stops])),cr=mkBody([[...O,0,H+r]]);pin(body,cr,...O);dcMotor(body,cr,rpm,dir);cr.col='#d33';body.col='#999';for(const [i,x] of [-width/2,width/2].entries()){const A=[x,H],B=[x-lean,H],C=[x-lean,.1];const foot=mkBody([[...A,...B],[...B,...C],[...C,...A]]);pin(body,foot,...A);stopper(body,stops[i]);}W.ground=[[-3000,0,3000,0]];W.follow=body;W.cy=8;W.sc=12;W.refs={body,cr};const x0=body.x;W.extra=()=>`移動 ${(body.x-x0).toFixed(2)} cm`;};
+
+const courses={flat:[[-100,0],[200,0]],easy:[[-100,0],[45,0],[65,1.75],[85,1.75],[105,0],[130,0],[131,1],[149,1],[150,0],[200,0]],hard:[[-100,0],[90,0],[150,10],[205,10],[265,0],[320,0],[323,3],[377,3],[380,0],[500,0]]};
+let machine='walk',course='flat';
+const frontX=()=>Math.max(...W.bodies.filter(b=>!b.st).flatMap(b=>b.pts.map(p=>wp(b,p)[0])));
+function progress(){const x=frontX();W.dist=x-W.startX;W.maxDist=Math.max(W.maxDist,W.dist);if(!W.reached&&x>=W.goal){W.reached=true;W.goalTime=W.t;}}
+S.trial=()=>{S[machine]();W.goal=courses[course].at(-1)[0];W.ground=chain([...courses[course],[W.goal,-1000]]);W.sc=6;W.cy=25;const dx=frontX();for(const b of W.bodies)if(!b.st)b.x-=dx;W.startX=0;W.dist=0;W.maxDist=0;W.reached=false;W.probe=null;W.probeName='';};
+function load(n){
+  cur=n;msg='';acc=0;
+  W={bodies:[],pins:[],motors:[],cons:[],ground:[],g:G,t:0,follow:null,cy:15,sc:9,pend:null,traces:[],sel:null,stat:{pin:0,len:0,sld:0,tmin:Infinity,tmax:-Infinity,minL:Infinity,off:0,pr:0,sn:0},cx:0,deco:[],extra:null,com0:null,hook:null,prints:[],sliders:[],stoppers:[],side:new Map(),gb:{x:0,y:0,c:1,s:0,vx:0,vy:0,w:0,im:0,ii:0,st:true,segs:[],pts:[]},probe:null,probeName:'',p0:null};
+  S[n]();W.cameraX=W.follow?W.follow.x:W.cx;const d=diag();W.E0=d.E;W.L0=d.L;W.com0=com();W.p0=Pmom();
+}
+function diag(){
+  let E=0,L=0,pe=0;
+  for(const b of W.bodies){if(b.st)continue;
+    E+=0.5*b.m*(b.vx*b.vx+b.vy*b.vy)+0.5*b.I*b.w*b.w+b.m*W.g*b.y;L+=b.I*b.w+b.m*(b.x*b.vy-b.y*b.vx);}
+  let pe2=0;for(const j of W.pins){const A=j.a,B=j.b,pa=wp(A,j.la),pb=wp(B,j.lb);pe2=Math.max(pe2,Math.hypot(pa[0]-pb[0],pa[1]-pb[1]));}
+  return{E,L,perr:pe2};
+}
+function pendUpdate(){
+  const p=W.pend;if(!p)return;
+  const phi=Math.atan2(p.b.x-p.px,-(p.b.y-p.py));
+  if(p.phi!==null&&p.phi<0&&phi>=0)p.cr.push(W.t-P.dt*phi/(phi-p.phi));
+  p.phi=phi;
+}
+
+// ===== 計測・四節リンク・回帰テスト =====
+function lenErr(){let e=0;for(const b of W.bodies)for(const s of b.segs){const a=wp(b,[s[0],s[1]]),c=wp(b,[s[2],s[3]]);e=Math.max(e,Math.abs(Math.hypot(c[0]-a[0],c[1]-a[1])-Math.hypot(s[2]-s[0],s[3]-s[1])));}return e;}
+function com(){let m=0,x=0,y=0;for(const b of W.bodies){if(b.st)continue;m+=b.m;x+=b.m*b.x;y+=b.m*b.y;}return[x/m,y/m];}
+function Pmom(){let x=0,y=0,sc=0;for(const b of W.bodies){if(b.st)continue;x+=b.m*b.vx;y+=b.m*b.vy;sc+=b.m*Math.hypot(b.vx,b.vy);}return[x,y,sc];}
+function tick(){step();pendUpdate();rec();if(W.hook)W.hook();if(cur==='trial')progress();
+  for(const c of W.cons)if(c.k===0&&c.an>0){const q=wp(c.b,c.lb),pr=W.prints;if(pr.length>12000)pr.splice(0,2000);pr.push(q[0],q[1]);} // 接地点の履歴
+  const d=diag(),S_=W.stat;S_.pin=Math.max(S_.pin,d.perr);S_.len=Math.max(S_.len,lenErr());
+  for(const j of W.sliders){const g=sliderGeom(j);S_.minL=Math.min(S_.minL,g.L);S_.sld=Math.max(S_.sld,Math.abs(g.d));
+    if(g.frozen)S_.off++;else{S_.tmin=Math.min(S_.tmin,g.t);S_.tmax=Math.max(S_.tmax,g.t);}}
+  if(W.probe)S_.pr=Math.max(S_.pr,Math.abs(W.probe()));
+  let sn=0;for(const c of W.cons)if(c.k===2)sn+=c.an;S_.sn=Math.max(S_.sn,sn);}
+const phase=m=>m.b.th-m.r.th-m.w*W.t; // モーターの位相誤差（実際の相対角 − 目標角）
+function fourbar(o2,o4,a,b,c,deg){ // クランク角degのとき、カップラ(b)とロッカー(c)の接続点Qを円の交点で求める
+  const th=deg*Math.PI/180,P_=[o2[0]+a*Math.cos(th),o2[1]+a*Math.sin(th)];
+  const dx=o4[0]-P_[0],dy=o4[1]-P_[1],D=Math.hypot(dx,dy),l=(b*b-c*c+D*D)/(2*D),h=Math.sqrt(Math.max(b*b-l*l,0)),ux=dx/D,uy=dy/D;
+  return{P:P_,Q:[P_[0]+l*ux-h*uy,P_[1]+l*uy+h*ux]};
+}
+function linkage(free,deg,a,b,c,d){ // フレームO2=(0,0), O4=(d,0)。free=1なら自由な機体(黒点2個のMST)
+  const o2=[0,0],o4=[d,0],q=fourbar(o2,o4,a,b,c,deg);
+  const fr=free?mkBody(mst([o2,o4])):mkBody([],{st:1,x:0,y:0});
+  const cr=mkBody([[...o2,...q.P]]),cp=mkBody([[...q.P,...q.Q]]),rk=mkBody([[...o4,...q.Q]]);
+  pin(fr,cr,...o2);pin(cr,cp,...q.P);pin(cp,rk,...q.Q);pin(fr,rk,...o4);
+  W.deco=free?[]:[[...o2,...o4]];W.cx=d/2;W.cy=6;W.sc=14;
+  return{fr,cr,cp,rk};
+}
+S.t4a=()=>{const L=linkage(0,60,8,24,16,20);motor(L.fr,L.cr,4,1e6);};
+S.t4b=()=>{W.g=0;const L=linkage(1,60,8,24,16,20);motor(L.fr,L.cr,4,1e6);};
+S.t4c=()=>{W.g=0;const L=linkage(0,60,10,20,10,20);motor(L.fr,L.cr,4,1e6);
+  W.extra=()=>`ロッカー角 − クランク角: ${(L.rk.th-L.cr.th).toFixed(4)} rad（平行四辺形なら0のまま）`;};
+S.t4d=()=>{W.g=0;const L=linkage(0,60,8,24,16,20);motor(L.fr,L.rk,1,2e5);};
+// --- T5 スライダー ---
+S.t5a=()=>{W.cy=-8;W.sc=12;const fr=mkBody([],{st:1}),th=30*Math.PI/180,r=mkBody([[0,0,20*Math.sin(th),-20*Math.cos(th)]]);
+  slider(fr,[-25,0],r,[0,0],fr,[25,0]);}                              // A,C固定。Bに付けた棒が滑りながら揺れる（重心のxは一定のはず）
+S.t5b=()=>{W.g=0;W.sc=9;const ch=mkBody(mst([[-15,0],[15,0]])),th=40*Math.PI/180,r=mkBody([[0,0,12*Math.sin(th),-12*Math.cos(th)]]);
+  slider(ch,[-15,0],r,[0,0],ch,[15,0]);ch.w=0.8;ch.vx=6;W.follow=ch;}  // A,Cが同一剛体。ガイドごと移動・回転
+S.t5c=()=>{W.g=0;W.sc=14;const ch=mkBody(mst([[-10,0],[10,0]])),c1=mkBody([[-10,0,-10,6]]),c2=mkBody([[10,0,10,6]]),r=mkBody([[0,6,0,-4]]);
+  pin(ch,c1,-10,0);pin(ch,c2,10,0);motor(ch,c1,3,1e6);motor(ch,c2,-2,1e6);slider(c1,[-10,6],r,[0,6],c2,[10,6]);} // A,Cが別々の剛体
+S.t5d=()=>{W.cy=-8;W.sc=20;const fr=mkBody([],{st:1}),a=10*Math.sin(40*Math.PI/180),b=10*Math.cos(40*Math.PI/180),
+  r=mkBody([[-a,0,a,-2*b]]);slider(fr,[-3,0],r,[-a,0],fr,[3,0]);}    // ガイドが短い。BがA,Cの座標を通過し、延長線上まで出る
+S.t5e=()=>{W.cx=12;W.cy=0;W.sc=11;const fr=mkBody([],{st:1}),a=6,l=20,th=Math.PI/3,P_=[a*Math.cos(th),a*Math.sin(th)],Bx=P_[0]+Math.sqrt(l*l-P_[1]**2),
+  cr=mkBody([[0,0,...P_]]),cp=mkBody([[...P_,Bx,0]]);pin(fr,cr,0,0);pin(cr,cp,...P_);slider(fr,[-10,0],cp,[Bx,0],fr,[45,0]);motor(fr,cr,4,1e6);
+  W.probeName='B位置の理論値との差(cm)';W.probe=()=>{const x=wp(cp,W.sliders[0].lb)[0],t=th+cr.th;return x-(a*Math.cos(t)+Math.sqrt(l*l-(a*Math.sin(t))**2));};} // スライダークランク（閉ループ）
+const nearA=off=>{W.g=0;W.cx=-2;W.sc=18;const fr=mkBody([],{st:1}),O=[-5-off,0],C=[O[0],-5],B=[O[0]/2,-2.5],Q=[-O[0]/2,-2.5],
+  cr=mkBody([[...O,...C]]),rod=mkBody([[...Q,...B]]);pin(fr,cr,...O);pin(fr,rod,...Q);motor(fr,cr,2,1e6);slider(fr,[0,0],rod,B,cr,C);}; // Cの軌道がAの上(off=0)またはoff cmだけ外を通る。BはピンでQに止めてある
+const chain=pts=>pts.slice(1).map((p,i)=>[pts[i][0],pts[i][1],p[0],p[1]]);
+// --- T6 接触（地面・段差の頂点・ストッパー） ---
+S.t6a=()=>{W.ground=chain(Array.from({length:21},(_,i)=>[-100+i*20,0]));const b=mkBody([[-90,0.05,-70,0.05]]);b.vx=300;W.follow=b;W.cy=8;W.sc=9;}; // 継ぎ目の多い平らな地面を滑る
+S.t6b=()=>{const H=20*Math.sin(Math.PI/3),c=0.5,sn=Math.sin(Math.PI/3);W.ground=chain([[-60,0],[0,0],[0,H],[60,H]]);W.cx=0;W.cy=14;W.sc=12;
+  mkBody([[-10,0.05,-10+30*c,0.05+30*sn]]);};                                   // 段差の角にバーの途中が乗って静止
+S.t6c=()=>{W.cx=8;W.cy=-3;W.sc=16;const fr=mkBody([],{st:1}),b=mkBody([[0,0,20,0]]),a=20*Math.PI/180;pin(fr,b,0,0);stopper(fr,[15*Math.cos(a),-15*Math.sin(a)]);}; // バーが下からストッパーに乗って止まる
+S.t6m=()=>{W.ground=chain(Array.from({length:21},(_,i)=>[-100+i*20,i%2?0.02:0]));const b=mkBody([[-90,0.07,-70,0.07]]);b.vx=300;W.follow=b;W.cy=8;W.sc=9;}; // 山と谷が交互に並ぶ地面（凸・凹の継ぎ目）
+S.t6f=()=>{W.g=0;W.cx=0;W.cy=0;W.sc=30;const fr=mkBody([],{st:1}),y0=-1+0.0503,b=mkBody([[-10,y0,-2,y0]]);stopper(fr,[0,0]);b.vx=4;b.vy=2;}; // 動くバーの端がストッパーのすぐ脇を通り、反対側へ回り込む
+// --- T7 移動機構（LLPM 1本脚）。部品は既存のバー・ピン・ストッパー・スライダー・モーターのみ ---
+const LP={x0:30,cw:20,pl:700,T:1,stroke:3,thMin:-0.17,thMax:-0.02,lock:1,L:20,a:5,bl:20};   // 周期[s], 持ち上げ量[cm], 脚の振れ範囲[rad], 胴の回転固定, 脚長, 腕長, 胴長
+function llpm(){
+  const L=LP.L,a=LP.a,bl=LP.bl,hy=L+0.05,th0=LP.thMax-0.005,yp0=hy-1,r=LP.stroke/2,rodL=25,yO=yp0+r+rodL;   // クランクは台の上に置き、ロッドで台を吊って上下させる（おもりが地面に当たらない）
+  W.ground=[[-3000,0,3000,0]];W.cy=22;W.sc=9;
+  const ox=LP.x0,fr=mkBody([],{st:1,x:0,y:0}),body=mkBody([[ox-bl/2,hy,ox+bl/2,hy]]);   // 胴はロッドから離れた位置から出発する（ストッパーはどのバーとも接触するため）
+  const H=[ox,hy],T=[ox+a*Math.cos(th0),hy+a*Math.sin(th0)],F=[ox+L*Math.sin(th0),hy-L*Math.cos(th0)];
+  const leg=mkBody(mst([H,T,F]));                                   // 逆L字の脚＝黒点3個(股関節・腕の先・脚先)で決めた1つの剛体（最小全域木が腕と脚の2本になる。ブレースの余分な質量がない）
+  pin(body,leg,...H);
+  stopper(body,[ox+4*Math.cos(LP.thMax),hy+4*Math.sin(LP.thMax)]);   // 0: 前ストッパー（脚が前へ振れる限界）
+  stopper(body,[ox+4*Math.cos(LP.thMin),hy+4*Math.sin(LP.thMin)]);   // 1: 後ストッパー（脚が後ろへ振れる限界）
+  stopper(body,[ox-bl/2+0.5,hy]);stopper(body,[ox+bl/2-0.5,hy]);        // 2,3: 持ち上げ台に載る点
+  const Pl=mkBody([[-LP.pl,yp0,LP.pl,yp0]]);                           // 持ち上げ台（長い水平バー）。両端を鉛直レールに乗せ、クランクで上下
+  slider(fr,[0,-50],Pl,[0,yp0],fr,[0,100]);motor(fr,Pl,0,1e9);   // 台は中心の鉛直レール1本で上下だけ許し、角度はモーターで固定（長いレールのたわみで台が傾くと胴に水平の力が働くため）
+  const tip=[0,yO-r],cr=mkBody(mst([[0,yO],tip,[LP.cw,yO],[-LP.cw,yO]])),rod=mkBody([[...tip,0,yp0]]);   // クランク＝黒点4個(軸・クランクピン・左右対称のおもり)で決めた1つの機体（釣り合っていて重力のトルクがない）。モーターが重い剛体を直接回す（慣性の質量比の対策）
+  pin(fr,cr,0,yO);pin(cr,rod,...tip);pin(rod,Pl,0,yp0);motor(fr,cr,2*Math.PI/LP.T,1e8);
+  if(LP.lock)motor(fr,body,0,1e8);                                  // 4脚の姿勢安定の代用: 胴の回転を固定（1本脚では胴が倒れるため）
+  W.follow=body;
+  W.traces.push({b:body,l:[0,0],col:'#d33',pts:[]},{b:leg,l:lpf(leg,F),col:'#1c64f2',pts:[]});   // 胴の重心(赤)と脚先(青)の軌跡
+  const iLeg=''+W.bodies.indexOf(leg),iPl=''+W.bodies.indexOf(Pl);W.refs={body,leg,pl:Pl,cr};
+  const ev={td:0,lo:0,up:0,dn:0,lift:0,pf:false,pu:false,pd:false,pl:false,x0:body.x,xs:[],nc:0},act=f=>W.cons.some(c=>c.an>0&&f(c));
+  W.ev=ev;W.hook=()=>{const f=act(c=>c.k===0&&c.b===leg),u=act(c=>c.k===2&&c.key.startsWith('s:0:'+iLeg+':')),d=act(c=>c.k===2&&c.key.startsWith('s:1:'+iLeg+':')),l=act(c=>c.k===2&&c.key.split(':')[2]===iPl);   // 前/後ストッパー＝脚の腕との接触、持ち上げ＝台との接触
+    if(f&&!ev.pf)ev.td++;if(!f&&ev.pf)ev.lo++;if(u&&!ev.pu)ev.up++;if(d&&!ev.pd)ev.dn++;if(l&&!ev.pl)ev.lift++;ev.pf=f;ev.pu=u;ev.pd=d;ev.pl=l;const rv=Math.floor(cr.th/(2*Math.PI));if(rv>ev.nc){ev.nc=rv;ev.xs.push(body.x-ev.x0);}};
+  W.extra=()=>{const rev=(cr.th)/(2*Math.PI),dx=body.x-ev.x0;
+    return `脚先: ${ev.pf?'接地':'離地'}  前ストッパー: ${ev.pu?'作動':'―'}  後ストッパー: ${ev.pd?'作動':'―'}  持ち上げ: ${ev.pl?'持ち上げ中':'―'}\n`
+     +`サイクル ${rev.toFixed(2)}  接地${ev.td}回/離地${ev.lo}回  前進距離(胴の重心) ${dx.toFixed(2)} cm  1サイクル当たり ${(rev>0.2?dx/rev:0).toFixed(3)} cm  胴の傾き ${(body.th*180/Math.PI).toFixed(2)}°  脚の振れ ${((leg.th-body.th)*180/Math.PI).toFixed(2)}°`;};
+  W.probeName='脚先の地面へのめり込み最大(cm)';W.probe=()=>Math.max(0,-wp(leg,lpf(leg,F))[1]);
+}
+const LP0={...LP};
+S.t7a=()=>llpm();                      // 胴の回転を固定（標準）
+S.t7b=()=>{const k=LP.lock;LP.lock=0;llpm();LP.lock=k;};   // 胴の回転を固定しない（設計上の問題の切り分け用）
+const hit=w=>{W.g=0;W.cx=8;W.cy=4;W.sc=16;const fr=mkBody([],{st:1}),b=mkBody([[0,0,20,0]]),a=Math.PI/6;pin(fr,b,0,0);stopper(fr,[15*Math.cos(a),15*Math.sin(a)]);b.w=w;b.vy=10*w;
+  W.probeName='ストッパー角(30°)を越えた量(rad)';W.probe=()=>Math.max(0,b.th-a);};
+S.t6d=()=>hit(8);   // 上側のストッパーに回転して当たる
+S.t6j=()=>hit(40);  // 同じ。高速回転
+// (t6fの旧定義は上の新定義に置換)
+const swing=endx=>{W.cx=18;W.cy=2;W.sc=14;const fr=mkBody([],{st:1}),plat=mkBody([[-20,0,endx,0]],{st:1}),b=mkBody([[20,6,8,6]]);
+  pin(fr,b,20,6);stopper(b,[8,6]);W.probeName='ロッドの回転角(rad)';W.probe=()=>b.th;};
+S.t6e=()=>swing(5);    // 先端のストッパーが固定バーの延長線上を通過（接触しない）
+const touch=sd=>{W.cx=10;W.cy=-2;W.sc=16;const fr=mkBody([],{st:1}),b=mkBody([[0,0,20,0]]);pin(fr,b,0,0);stopper(fr,[15,0],sd);
+  W.probeName='下向きの回転角(rad)';W.probe=()=>Math.max(0,-b.th);};
+S.t6g=()=>touch(-1);   // 初期に線上で接している。下側を塞ぐ→バーは乗って止まる
+S.t6h=()=>touch(1);    // 同じ位置で上側を塞ぐ→バーは下へ振れる
+S.t6i=()=>{W.ground=[[-300,0,300,0]];W.cy=15;W.sc=9;const b=mkBody([[-10,10,10,10]]);b.vy=-1500;b.w=40;
+  W.probeName='地面へのめり込み最大(cm)';W.probe=()=>Math.max(0,-lowY(b));};   // 高速落下＋高速回転
+S.t6k=()=>{const H=20*Math.sin(Math.PI/3);W.ground=chain([[-200,0],[0,0],[0,H],[200,H]]);W.cx=-20;W.cy=10;W.sc=9;const b=mkBody([[-60,0.05,-40,0.05]]);b.vx=1500;
+  W.probeName='壁(x=0)へのめり込み最大(cm)';W.probe=()=>Math.max(0,...b.pts.map(l=>wp(b,l)[0]));}; // 高速で段差の壁へ
+S.t6n=()=>{const a=25*Math.PI/180,sv=20,H=sv*Math.sin(a),x0=-sv*Math.cos(a);W.ground=chain([[-60,-20],[0,-20],[0,H],[60,H]]);W.cx=-8;W.cy=6;W.sc=14;
+  const fr=mkBody([],{st:1}),b=mkBody([[x0,0.05,x0+30*Math.cos(a),0.05+30*Math.sin(a)]]);slider(fr,[-60,0.05],b,[x0,0.05],fr,[60,0.05]);}; // 下端は摩擦のないレール。頂点の摩擦が釣り合いに必須
+S.t6l=()=>{W.g=0;W.cx=-2;W.sc=18;const ch=mkBody(mst([[-5,0],[0,0],[2.5,-2.5]])),cr=mkBody([[-5,0,-5,-5]]),rod=mkBody([[2.5,-2.5,-2.5,-2.5]]);
+  pin(ch,cr,-5,0);pin(ch,rod,2.5,-2.5);motor(ch,cr,2,1e6);slider(ch,[0,0],rod,[-2.5,-2.5],cr,[-5,-5]);}; // 自由機体でAとCが一致（向き固定）
+S.t5f=()=>nearA(0);   // CがAの上を通過（AC=0）
+S.t5g=()=>nearA(0.6); // Cがごく近くを通過（AC最短0.6 cm）
+
+function runSim(name,T,sub){ // 画面なしで高速に実行（回帰テスト用）
+  const sv=P.sub;if(sub)P.sub=sub;load(name);
+  const n=Math.round(T/P.dt),t0=performance.now();let ok=true;
+  for(let i=0;i<n&&ok;i++){tick();ok=W.bodies.every(b=>isFinite(b.x)&&isFinite(b.y)&&isFinite(b.c));}
+  P.sub=sv;return{ok,ms:(performance.now()-t0)/n};
+}
+const sp=b=>Math.hypot(b.vx,b.vy);
+const lowY=b=>Math.min(...b.pts.map(l=>wp(b,l)[1]));
+const Lrel=()=>{const d=diag();let sc=0;for(const b of W.bodies)if(!b.st)sc+=Math.abs(b.I*b.w)+b.m*Math.abs(b.x*b.vy-b.y*b.vx);return Math.abs(d.L-W.L0)/Math.max(sc,1e-9);};
+const comDrift=()=>{const c=com();return Math.hypot(c[0]-W.com0[0],c[1]-W.com0[1]);};
+const Prel=()=>{const p=Pmom();return Math.hypot(p[0]-W.p0[0],p[1]-W.p0[1])/Math.max(p[2],1e-9);};
+const comX=()=>Math.abs(com()[0]-W.com0[0]);
+const sldOK=['スライダーのずれ最大<0.05 cm',()=>W.stat.sld,v=>v<0.05],
+      PrelOK=['運動量の保存(相対<1e-3)',Prel,v=>v<1e-3],LrelOK=['角運動量の保存(相対<2e-3)',Lrel,v=>v<2e-3];
+const L7={},L7x=()=>{const x=W.refs.body.x-W.ev.x0;if(W.t>29.9&&W.t<30.1&&!L7.x8&&P.sub===8&&P.mu>0)L7.x8=x;return x;};
+const sumAt=k=>{let n=0;for(const c of W.cons)if(c.k===k)n+=c.at;return Math.abs(n)/lastH;};
+const sumAn=k=>{let n=0;for(const c of W.cons)if(c.k===k)n+=c.an;return n/lastH;};
+const LTOL=5e-3;
+const pinOK=['ピンのずれ最大<0.1 cm',()=>W.stat.pin,v=>v<0.1],
+      lenOK=['バー長の変化<1e-9 cm',()=>W.stat.len,v=>v<1e-9],
+      phOK=['モーター位相誤差<0.05 rad',()=>phase(W.motors[0]),v=>Math.abs(v)<0.05];
+const TESTS=[ // 各項目: [名前, 値を返す関数, 合格条件]
+ {s:'t1a',T:3,c:[['静止 速さ<1 cm/s',()=>sp(W.bodies[0]),v=>v<1],['めり込み 最低高さ>-0.2',()=>lowY(W.bodies[0]),v=>v>-0.2],['浮き上がり 最低高さ<0.5',()=>lowY(W.bodies[0]),v=>v<0.5]]},
+ {s:'t1b',T:3,c:[['静止 速さ<1 cm/s',()=>sp(W.bodies[0]),v=>v<1]]},
+ {s:'t1c',T:3,c:[['滑り速度/理論値(0.9〜1.1)',()=>{const k=0.7,a=G*(k-P.mu)/Math.sqrt(1+k*k);return sp(W.bodies[0])/(a*W.t);},v=>Math.abs(v-1)<0.1]]},
+ {s:'t2',T:6,c:[['周期/理論値(±1%)',()=>{const c=W.pend.cr,n=c.length,T0=2*Math.PI*Math.sqrt(2*20/(3*G))*(1+(10*Math.PI/180)**2/16);return n>1?(c[n-1]-c[n-2])/T0:NaN;},v=>Math.abs(v-1)<0.01],['エネルギー変化<100(振れ幅エネルギーの約3%)',()=>Math.abs(diag().E-W.E0),v=>v<100]]},
+ {s:'t3',T:5,c:[['角運動量の保存(相対<2e-3)',Lrel,v=>v<2e-3],['相対角速度=3±0.01',()=>W.bodies[1].w-W.bodies[0].w,v=>Math.abs(v-3)<0.01]]},
+ {s:'t4a',T:10,c:[pinOK,lenOK,phOK]},
+ {s:'t4a',T:60,c:[pinOK,lenOK,phOK]},
+ {s:'t4b',T:10,c:[pinOK,lenOK,phOK,['角運動量の保存(相対<2e-3)',Lrel,v=>v<2e-3],['重心のずれ<1e-3 cm',comDrift,v=>v<1e-3]]},
+ {s:'t4c',T:10,c:[pinOK,lenOK,phOK,['ロッカー−クランク角の差<0.05 rad',()=>W.bodies[3].th-W.bodies[1].th,v=>Math.abs(v)<0.05]]},
+ {s:'t4d',T:10,c:[['ピンのずれ最大<1 cm',()=>W.stat.pin,v=>v<1]]},
+ {s:'t5a',T:10,c:[sldOK,['重心xが一定(変化<0.01 cm)',comX,v=>v<0.01],['エネルギー変化<1500(振れ幅エネルギーの約6%)',()=>Math.abs(diag().E-W.E0),v=>v<1500]]},
+ {s:'t5b',T:10,c:[sldOK,PrelOK,LrelOK]},
+ {s:'t5c',T:10,c:[sldOK,pinOK,PrelOK,LrelOK]},
+ {s:'t5d',T:10,c:[sldOK,['重心xが一定(変化<0.01 cm)',comX,v=>v<0.01],['Bが延長線上へ出る(t最小<-0.3)',()=>W.stat.tmin,v=>v<-0.3],['Bが延長線上へ出る(t最大>1.3)',()=>W.stat.tmax,v=>v>1.3]]},
+ {s:'t5e',T:10,c:[['B位置の理論値との差<0.05 cm',()=>W.stat.pr,v=>v<0.05],sldOK,pinOK,lenOK,phOK]},
+ {s:'t5f',T:10,c:[['AC一致を通過した(AC最短<0.25 cm)',()=>W.stat.minL,v=>v<0.25],['向き固定で処理した(>0ステップ)',()=>W.stat.off,v=>v>0],['特異点通過中のずれ最大<0.5 cm',()=>W.stat.sld,v=>v<0.5],['通過後の最終状態のずれ<0.05 cm',()=>Math.abs(sliderGeom(W.sliders[0]).d),v=>v<0.05],pinOK]},
+ {s:'t5g',T:10,c:[['AC近接を通過した(AC最短<1 cm)',()=>W.stat.minL,v=>v<1],sldOK,pinOK]},
+ {s:'t6a',T:3,c:[['停止距離/理論値(v²/2μg=76.45 cm)',()=>(W.bodies[0].x+80)/76.45,v=>Math.abs(v-1)<0.02],['停止した 速さ<0.5',()=>sp(W.bodies[0]),v=>v<0.5]]},
+ {s:'t6m',T:3,c:[['停止距離/理論値(±2%)',()=>(W.bodies[0].x+80)/76.45,v=>Math.abs(v-1)<0.02]]},
+ {s:'t6b',T:3,c:[['静止 速さ<0.5 cm/s',()=>sp(W.bodies[0]),v=>v<0.5],['ずり落ちない 回転<0.01 rad',()=>Math.abs(W.bodies[0].th),v=>v<0.01],['頂点の反力/理論値(±3%)',()=>sumAn(1)/(30*G*0.5*0.75),v=>Math.abs(v-1)<0.03]]},
+ {s:'t6c',T:3,c:[['ストッパーで止まる 角度の差<0.01 rad',()=>W.bodies[1].th+0.3466,v=>Math.abs(v)<0.01],['ストッパーの反力/理論値(±3%)',()=>sumAn(2)/(20*G*10*Math.cos(0.3466)/15),v=>Math.abs(v-1)<0.03],['静止 角速度<0.01',()=>Math.abs(W.bodies[1].w),v=>v<0.01]]},
+ {s:'t6d',T:3,c:[['ストッパーを越えない(<0.01 rad)',()=>W.stat.pr,v=>v<0.01],['止まった 角速度<0.1',()=>Math.abs(W.bodies[1].w),v=>v<0.1]]},
+ {s:'t6e',T:3,c:[['延長線上で接触しない(ストッパー力=0)',()=>W.stat.sn,v=>v<1e-6],['最下点を通過した(回転角>1.5)',()=>W.stat.pr,v=>v>1.5],['エネルギー変化<5%',()=>Math.abs(diag().E-W.E0)/Math.abs(W.E0),v=>v<0.05]]},
+ {s:'t6f',T:1.5,c:[['端を回り込んで反対側へ出た(ストッパーが下側)',()=>{const b=W.bodies[1],a=wp(b,[b.segs[0][0],b.segs[0][1]]),c=wp(b,[b.segs[0][2],b.segs[0][3]]);return (c[0]-a[0])*(0-a[1])-(c[1]-a[1])*(0-a[0]);},v=>v<0],['軽くかすめても速度がほぼ保たれる(差<0.3)',()=>Math.hypot(W.bodies[1].vx-4,W.bodies[1].vy-2),v=>v<0.3]]},
+ {s:'t6g',T:3,c:[['乗って止まる(回転<0.02 rad)',()=>W.stat.pr,v=>v<0.02],['静止 角速度<0.05',()=>Math.abs(W.bodies[1].w),v=>v<0.05]]},
+ {s:'t6h',T:3,c:[['反対側を塞ぐと下へ振れる(>1.4 rad)',()=>W.stat.pr,v=>v>1.4]]},
+ {s:'t6i',T:3,c:[['地面へのめり込み最大<0.3 cm',()=>W.stat.pr,v=>v<0.3]]},
+ {s:'t6j',T:3,c:[['高速回転でも越えない(<0.05 rad)',()=>W.stat.pr,v=>v<0.05]]},
+ {s:'t6k',T:3,c:[['高速で壁にめり込まない(<0.3 cm)',()=>W.stat.pr,v=>v<0.3]]},
+ {s:'t6n',T:3,c:[['静止 速さ<0.5 cm/s',()=>sp(W.bodies[1]),v=>v<0.5],['頂点の法線力/理論値(±3%)',()=>sumAn(1)/(30*G*Math.cos(25*Math.PI/180)*0.75),v=>Math.abs(v-1)<0.03],['頂点の摩擦力/理論値(N tanθ, ±5%)',()=>sumAt(1)/(30*G*Math.cos(25*Math.PI/180)*0.75*Math.tan(25*Math.PI/180)),v=>Math.abs(v-1)<0.05]]},
+ {s:'t7a',T:30,c:[['前進する(30秒で>30 cm)',L7x,v=>v>30],['接地・離地が毎周期起きる(離地回数≥周数−2)',()=>W.ev.lo-(W.refs.cr.th/(2*Math.PI)-2),v=>v>=0],['持ち上げが毎周期起きる(回数≥周数−2)',()=>W.ev.lift-(W.refs.cr.th/(2*Math.PI)-2),v=>v>=0],['前ストッパーが作動する(>0回)',()=>W.ev.up,v=>v>0],['後ストッパーが作動する(>0回)',()=>W.ev.dn,v=>v>0],['脚先の地面へのめり込み最大<0.3 cm',()=>W.stat.pr,v=>v<0.3],['持ち上げ機構のピンずれ最大<0.5 cm',()=>W.stat.pin,v=>v<0.5],['胴の傾き最大<2°',()=>Math.abs(W.refs.body.th)*57.3,v=>v<2]]},
+ {s:'t7a',T:30,mu:0,c:[['摩擦ゼロでは前進しない(30秒で|移動|<1.5 cm)',()=>Math.abs(L7x()),v=>v<1.5]]},
+ {s:'t7a',T:30,sub:16,c:[['サブステップ16でも前進する(>30 cm)',()=>(L7.x16=L7x()),v=>v>30],['(参考)サブステップ16/8の前進距離比（合否なし）',()=>L7.x16/L7.x8,v=>isFinite(v)&&v>0]]},
+ {s:'t7a',T:60,c:[['60秒でも数値が有限・胴の傾き<2°',()=>Math.abs(W.refs.body.th)*57.3,v=>v<2],['60秒でも前進が続く(>100 cm)',L7x,v=>v>100],['60秒でもめり込み<0.3 cm',()=>W.stat.pr,v=>v<0.3]]},
+ {s:'t6l',T:10,c:[['自由機体の運動量の保存(相対<1e-3)',Prel,v=>v<1e-3],['自由機体の角運動量の保存(相対<LTOL)',Lrel,v=>v<LTOL]]}
+];
+const fmt=v=>!isFinite(v)?String(v):(v!==0&&Math.abs(v)<1e-3?v.toExponential(2):v.toFixed(4));
+function runTests(){
+  const keep=cur,smu=P.mu,out=[`回帰テスト（サブステップ ${P.sub}, 反復 ${P.it}, μ=0.6）`];P.mu=0.6;let bad=0;
+  for(const t of TESTS){Object.assign(LP,LP0);P.mu=t.mu===undefined?0.6:t.mu;const r=runSim(t.s,t.T,t.sub);
+    if(!r.ok){out.push('✗ '+t.s+' 数値が壊れました');bad++;continue;}
+    for(const[n,f,ok]of t.c){const v=f(),g=ok(v);if(!g)bad++;out.push((g?'✓ ':'✗ ')+t.s+(t.T>=60?'[60秒]':'')+(t.mu===0?'[μ=0]':'')+(t.sub?'[sub'+t.sub+']':'')+'  '+n+' = '+fmt(v));}}
+  Object.assign(LP,LP0);P.mu=smu;load(keep);setRun(false);out.push(bad?`→ ${bad}件が不合格`:'→ すべて合格');return out.join('\n');
+}
+function llpmRow(mu,T,sub,secs){ // 1条件を実行して要約（平均は10周期目以降の1周期当たり）
+  Object.assign(LP,LP0);LP.T=T;P.mu=mu;const r=runSim('t7a',secs,sub),R=W.refs,ev=W.ev,xs=ev.xs,n=xs.length;
+  if(!r.ok)return '数値が壊れました';
+  const v=n>12?(xs[n-1]-xs[9])/(n-10):NaN;
+  return `総 ${(R.body.x-ev.x0).toFixed(1).padStart(6)} cm  平均 ${isFinite(v)?v.toFixed(2).padStart(5):'  ―  '} cm/周  接地${String(ev.td).padStart(3)} 離地${String(ev.lo).padStart(3)} 前ST${String(ev.up).padStart(3)} 後ST${String(ev.dn).padStart(3)}  傾き最大 ${(Math.abs(R.body.th)*57.3).toFixed(2)}°`;
+}
+function sweepLLPM(){
+  const keep=cur,smu=P.mu,out=['LLPM掃引（胴の重心の前進。各20秒。平均は10周期目以降。台の長さ±'+LP0.pl+' cm）','■ 摩擦係数μ（周期1秒, サブステップ'+P.sub+'）'];
+  for(const mu of [0,0.1,0.2,0.4,0.6,0.8,1.0])out.push(' μ='+mu.toFixed(1)+'  '+llpmRow(mu,1,P.sub,20));
+  out.push('■ モーター周期T（μ=0.6）');
+  for(const T of [0.5,0.75,1,1.5,2,3])out.push(' T='+String(T).padEnd(4)+' '+llpmRow(0.6,T,P.sub,Math.max(20,12*T)));
+  out.push('■ サブステップ（μ=0.6, 周期1秒）');
+  for(const n of [8,16,32])out.push(' sub='+String(n).padEnd(2)+' '+llpmRow(0.6,1,n,20));
+  Object.assign(LP,LP0);P.mu=smu;load(keep);setRun(false);return out.join('\n');
+}
+function bench(){
+  const keep=cur,out=['サブステップ比較（各10秒）','シーン sub  ピンのずれ最大(cm)  バー長変化  位相誤差(rad)  1フレーム(ms)  スライダーずれ(cm)'];
+  for(const s of ['t4a','t4c','t4d','t5c','t5e','t5f','t5g'])for(const n of [1,2,4,8,16]){const r=runSim(s,10,n);
+    out.push(`${s}  ${String(n).padStart(2)}    `+(r.ok?`${W.stat.pin.toExponential(2)}     ${W.stat.len.toExponential(1)}   ${phase(W.motors[0]).toFixed(4)}   ${r.ms.toFixed(3)}   ${W.stat.sld.toExponential(2)}`:'数値が壊れました'));}
+  out.push('※t4dは死点で止まるため位相誤差は参考値');
+  load(keep);setRun(false);return out.join('\n');
+}
+
+// ===== 描画・UI =====
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),info=document.getElementById('info');
+// ===== 軌跡（点をクリックでON/OFF） =====
+function cands(){const r=[];
+  W.bodies.forEach(b=>{if(b.st)return;b.pts.forEach(l=>r.push({b,l}));r.push({b,l:[0,0]});});
+  W.pins.forEach(j=>{if(!j.b.st)r.push({b:j.b,l:j.lb});if(!j.a.st)r.push({b:j.a,l:j.la});});
+  W.sliders.forEach(j=>{if(!j.b.st)r.push({b:j.b,l:j.lb});});
+  W.stoppers.forEach(st=>{if(!st.b.st)r.push({b:st.b,l:st.lb});});
+  return r;}
+function rec(){for(const t of W.traces){const p=wp(t.b,t.l),a=t.pts;if(a.length>12000)a.splice(0,2000);a.push(p[0],p[1]);}}
+function drawTraces(X,Y){
+  ctx.lineWidth=2;ctx.lineCap='round';ctx.lineJoin='round';
+  for(const c of cands()){const p=wp(c.b,c.l);ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),6,0,7);ctx.strokeStyle='rgba(0,0,0,.18)';ctx.stroke();}
+  for(const t of W.traces){const a=t.pts;ctx.strokeStyle=t.col;ctx.beginPath();
+    for(let i=0;i<a.length;i+=2){i?ctx.lineTo(X(a[i]),Y(a[i+1])):ctx.moveTo(X(a[i]),Y(a[i+1]));}
+    ctx.stroke();const p=wp(t.b,t.l);ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),7,0,7);ctx.lineWidth=3;ctx.stroke();ctx.lineWidth=2;}
+}
+cv.onclick=e=>{
+  const R=cv.getBoundingClientRect(),k=cv.width/R.width,px=(e.clientX-R.left)*k,py=(e.clientY-R.top)*k;
+  const cx=W.cameraX;let best=null,bd=18;
+  for(const c of cands()){const p=wp(c.b,c.l),sx=cv.width/2+(p[0]-cx)*W.sc,sy=cv.height/2-(p[1]-W.cy)*W.sc,d=Math.hypot(sx-px,sy-py);if(d<bd){bd=d;best=c;}}
+  if(!best)return;
+  const i=W.traces.findIndex(t=>t.b===best.b&&Math.hypot(t.l[0]-best.l[0],t.l[1]-best.l[1])<0.01);
+  if(i>=0){const t=W.traces[i];W.traces.splice(i,1);if(W.sel===t)W.sel=null;}
+  else{const t={b:best.b,l:best.l.slice(),col:document.getElementById('col').value,pts:[]};W.traces.push(t);W.sel=t;}
+};
+function landscape(w,h,sc,cx,X,Y){
+  ctx.save();ctx.fillStyle='#f8f7f3';ctx.fillRect(0,0,w,h);
+  const gy=Y(0), hash=n=>{const v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);};
+  // Sparse, horizontally elongated cloud wisps; fixed shapes and heights.
+  const shift=cx*sc*0.35, spacing=310;
+  const first=Math.floor((shift-w/2)/spacing)-2;
+  const last=first+Math.ceil(w/spacing)+5;
+  ctx.strokeStyle='#c9cbc5';ctx.lineWidth=1.1;ctx.lineCap='round';
+  for(let i=first;i<=last;i++){
+    const x=w/2+i*spacing+hash(i+17)*100-shift;
+    const y=h*(0.10+0.13*hash(i+51));
+    const len=75+hash(i+91)*95, rise=5+hash(i+33)*7;
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.bezierCurveTo(x+len*.22,y-rise*.15,x+len*.27,y-rise,x+len*.48,y-rise*.75);
+    ctx.bezierCurveTo(x+len*.65,y-rise*.5,x+len*.78,y-1,x+len,y);
+    ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x+len*.18,y+4);ctx.lineTo(x+len*.83,y+4);ctx.stroke();
+  }
+  ctx.beginPath();for(const g of W.ground){if(g[2]<=g[0])continue;ctx.moveTo(X(g[0]),Y(g[1]));ctx.lineTo(X(g[2]),Y(g[3]));ctx.lineTo(X(g[2]),h+1);ctx.lineTo(X(g[0]),h+1);ctx.closePath();}ctx.clip();
+  const depth=Math.max(1,h-gy);
+  for(let j=0;j<Math.ceil(depth/18);j++){
+    const z=Math.min(1,(16+j*18)/depth), shift=cx*sc*(1+0.2*z), spacing=92+28*z;
+    const left=Math.floor((shift-w/2)/spacing)-1,right=left+Math.ceil(w/spacing)+3;
+    ctx.beginPath();ctx.strokeStyle='#a5a69f';ctx.globalAlpha=0.72-0.36*z;ctx.lineWidth=1.1;ctx.lineCap='round';
+    for(let i=left;i<=right;i++){const x=w/2+i*spacing+hash(i+j*431)*70-shift,y=gy+16+j*18+hash(i+j*77+2)*10;ctx.moveTo(x,y);ctx.lineTo(x+6+hash(i+j*31+7)*16,y);}
+    ctx.stroke();
+  }ctx.restore();
+}
+function draw(){
+  const w=cv.width,h=cv.height,sc=W.sc,cx=W.cameraX;
+  const X=x=>w/2+(x-cx)*sc,Y=y=>h/2-(y-W.cy)*sc;
+  ctx.clearRect(0,0,w,h);
+  if(cur==='trial')landscape(w,h,sc,cx,X,Y);
+  ctx.strokeStyle='#81847e';ctx.lineWidth=1.5;
+  for(const g of W.ground){ctx.beginPath();ctx.moveTo(X(g[0]),Y(g[1]));ctx.lineTo(X(g[2]),Y(g[3]));ctx.stroke();}
+  if(W.goal!==undefined){ctx.save();ctx.fillStyle='#888';ctx.font='12px sans-serif';ctx.textAlign='right';ctx.fillText('START',X(W.startX)-5,Y(0)+15);ctx.strokeStyle='#888';ctx.beginPath();ctx.moveTo(X(W.startX),Y(0));ctx.lineTo(X(W.startX),Y(0)+16);ctx.stroke();ctx.fillStyle='#26845e';ctx.strokeStyle='#26845e';ctx.lineWidth=2;ctx.font='bold 16px sans-serif';ctx.textAlign='right';ctx.textBaseline='top';ctx.fillText('GOAL',X(W.goal)-7,Y(0)+7);ctx.beginPath();ctx.moveTo(X(W.goal),Y(0));ctx.lineTo(X(W.goal),Y(0)+22);ctx.stroke();ctx.restore();}
+  ctx.setLineDash([5,5]);ctx.strokeStyle='#aaa';
+  for(const g of W.deco){ctx.beginPath();ctx.moveTo(X(g[0]),Y(g[1]));ctx.lineTo(X(g[2]),Y(g[3]));ctx.stroke();}
+  ctx.setLineDash([]);
+  for(const j of W.sliders){const g=sliderGeom(j),t0=Math.min(0,g.t),t1=Math.max(1,g.t),ax=g.pa[0],ay=g.pa[1],dx=g.pc[0]-ax,dy=g.pc[1]-ay;
+    ctx.strokeStyle='#4aa3df';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(X(ax+dx*t0),Y(ay+dy*t0));ctx.lineTo(X(ax+dx*t1),Y(ay+dy*t1));ctx.stroke();
+    ctx.fillStyle='#4aa3df';for(const q of[g.pa,g.pc]){ctx.beginPath();ctx.arc(X(q[0]),Y(q[1]),3,0,7);ctx.fill();}
+    ctx.beginPath();ctx.arc(X(g.pb[0]),Y(g.pb[1]),5,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2;ctx.stroke();}
+  ctx.strokeStyle='#1c2a6b';ctx.lineWidth=4;ctx.lineCap='round';
+  for(const b of W.bodies)for(const s of b.segs){
+    ctx.strokeStyle=b.col||'#1c2a6b';const a=wp(b,[s[0],s[1]]),c=wp(b,[s[2],s[3]]);
+    ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));ctx.lineTo(X(c[0]),Y(c[1]));ctx.stroke();}
+  ctx.lineWidth=2;
+  for(const j of W.pins){const p=wp(j.b,j.lb);ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),5,0,7);
+    ctx.fillStyle=(j.a.st||cur==='brush')?'#000':'#fff';ctx.fill();ctx.strokeStyle='#000';ctx.stroke();}
+  ctx.fillStyle='#d33';
+  for(const st of W.stoppers){const p=wp(st.b,st.lb);ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),5,0,7);ctx.fillStyle='#222';ctx.fill();ctx.strokeStyle='#f2c300';ctx.lineWidth=2;ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([]);}
+  ctx.fillStyle='#d33';
+  for(const c of W.cons)if(c.an>0){const p=wp(c.b,c.lb);ctx.beginPath();ctx.arc(X(p[0]),Y(p[1]),3,0,7);ctx.fill();}
+  drawTraces(X,Y);
+  ctx.fillStyle='rgba(211,51,51,.55)';for(let i=0;i<W.prints.length;i+=2){ctx.fillRect(X(W.prints[i])-1.5,Y(W.prints[i+1])-1.5,3,3);}
+}
+function text(){
+  const d=diag(),f=v=>v.toFixed(4);
+  let s=`シーン: ${cur}   時間: ${W.t.toFixed(2)} s   1フレーム計算: ${stepMs.toFixed(2)} ms\n`
+   +`ピンのずれ: 現在 ${f(d.perr)} / 最大 ${f(W.stat.pin)} cm   バー長の変化(最大): ${W.stat.len.toExponential(1)} cm   エネルギー変化: ${f(d.E-W.E0)}\n`;
+  W.motors.forEach((m,i)=>{s+=`モーター${i+1}: 回転数 ${((m.b.th-m.r.th)/(2*Math.PI)).toFixed(2)}  位相誤差 ${f(phase(m))} rad  トルク ${(m.imp/lastH).toExponential(2)} (上限の ${(100*Math.abs(m.imp)/(m.max*lastH)).toFixed(0)}%)\n`;});
+  {const cc=[0,0,0];for(const c of W.cons)if(c.an>0)cc[c.k]++;s+=`有効な接触: 地面 ${cc[0]} / 段差の頂点 ${cc[1]} / ストッパー ${cc[2]}\n`;}
+  if(W.sliders.length){const S_=W.stat;s+=`スライダー: ずれ最大 ${f(S_.sld)} cm   Bの位置t(0〜1がAC間): ${S_.tmin.toFixed(2)}〜${S_.tmax.toFixed(2)}   AC最短 ${S_.minL.toFixed(2)} cm   向き固定で処理: ${S_.off}ステップ\n`;}
+  if(W.probe)s+=`${W.probeName}: 最大 ${f(W.stat.pr)}\n`;
+  if(W.extra&&cur!=='trial')s+=W.extra()+'\n';if(cur==='trial')s+=`先端の移動距離 ${W.dist.toFixed(2)} cm\n最大到達距離 ${W.maxDist.toFixed(1)} cm / ${W.goal-W.startX} cm ${W.reached?' GOAL到達 '+W.goalTime.toFixed(2)+'秒':''}\n`;
+  if(W.pend){const c=W.pend.cr,T0=2*Math.PI*Math.sqrt(2*20/(3*G));
+    s+=`振り子の理論周期(微小振幅): ${T0.toFixed(4)} s   測定周期: `+(c.length>1?(c[c.length-1]-c[c.length-2]).toFixed(4)+` s (比 ${((c[c.length-1]-c[c.length-2])/T0).toFixed(4)})`:'計測中…')+'\n';}
+  if(cur==='t3')s+=`角運動量の合計: ${f(d.L)} (初期 ${f(W.L0)} → 保存されれば0のまま)  機体の角速度: ${W.bodies[0].w.toFixed(3)} rad/s  バーの角速度: ${W.bodies[1].w.toFixed(3)} rad/s\n`;
+  if(cur==='t1b'||cur==='t1c')s+=`バーの速さ: ${Math.hypot(W.bodies[0].vx,W.bodies[0].vy).toFixed(2)} cm/s   (μ=${P.mu}: tanθ=0.5は静止、0.7は滑るはず)\n`;
+  if(cur==='t1a')s+=`バーの角速度: ${W.bodies[0].w.toFixed(3)} rad/s   高さ: ${W.bodies[0].y.toFixed(2)} cm\n`;
+  info.textContent=s+'点（薄い丸）をクリックで軌跡ON/OFF。色は「軌跡色」で変更（最後に選んだ軌跡に反映）。\n'+msg;
+}
+function frame(t){
+  const dt=Math.min((t-last)/1000,0.1);last=t;
+  if(running){acc+=dt;
+    while(acc>=P.dt){const t0=performance.now();tick();if(cur==='trial'){if(W.reached&&W.bodies.every(b=>b.pts.every(p=>wp(b,p)[1]<W.cy-cv.height/2/W.sc))){setRun(false);msg='GOAL！';acc=0;break;}}stepMs=performance.now()-t0;acc-=P.dt;
+      if(!W.bodies.every(b=>isFinite(b.x)&&isFinite(b.y)&&isFinite(b.c))){running=false;msg='\n⚠ 数値が壊れました（NaN）。機構が暴走しました。リセットしてください。';break;}}}
+  if(running && W.follow) W.cameraX+=(W.follow.x-W.cameraX)*(1-Math.exp(-dt/0.45));
+  draw();text();requestAnimationFrame(frame);
+}
+const bar=document.getElementById('bar');
+const mk=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;bar.appendChild(b);return b;};
+mk('リセット',()=>{load(cur);setRun(false);});
+const pb=mk('スタート',()=>setRun(!running));
+function setRun(r){running=r;pb.textContent=r?'一時停止':'スタート';}
+bar.insertAdjacentHTML('beforeend',' サブステップ<input id=sub type=number min=1 max=32 value=8> 反復<input id=it type=number min=1 max=16 value=4> 摩擦μ<input id=mu type=number step=0.1 min=0 max=2 value=0.6>');
+document.getElementById('sub').onchange=e=>{P.sub=Math.max(1,Math.min(32,+e.target.value|0));};
+document.getElementById('mu').onchange=e=>{P.mu=Math.max(0,+e.target.value);};
+document.getElementById('it').onchange=e=>{P.it=Math.max(1,Math.min(16,+e.target.value|0));};
+bar.insertAdjacentHTML('beforeend',' 回転数<input id=rpm type=number min=10 max=300 step=5 value=30> <select id=dir><option value=1>反時計回り</option><option value=-1>時計回り</option></select>');
+for(const k of ['rpm','dir'])document.getElementById(k).onchange=e=>{if(machine==='walk'){if(k==='rpm')CW.T=60/Math.max(10,Math.min(300,+e.target.value||30));else CW.dir=+e.target.value;}else BC[k]=k==='rpm'?Math.max(10,Math.min(300,+e.target.value||300)):+e.target.value;load('trial');setRun(false);};
+bar.insertAdjacentHTML('beforeend',' 軌跡色<input id=col type=color value="#dd3333">');
+document.getElementById('col').oninput=e=>{if(W.sel)W.sel.col=e.target.value;};
+mk('軌跡を消去',()=>{for(const t of W.traces)t.pts=[];});
+mk('軌跡を全解除',()=>{W.traces=[];W.sel=null;});
+const rep=document.getElementById('rep');
+mk('回帰テスト',()=>{rep.textContent='実行中…';setTimeout(()=>{rep.textContent=runTests();},30);});
+
+mk('サブステップ比較',()=>{rep.textContent='実行中…';setTimeout(()=>{rep.textContent=bench();},30);});
+bar.insertAdjacentHTML('afterbegin','機構 <select id="machine"><option value="walk">チェビシェフ</option><option value="brush">LLPM式ブラシカー</option></select> コース <select id="course"><option value="flat">平坦</option><option value="easy">簡単</option><option value="hard">難しい</option></select> ');
+for(const k of ['machine','course'])document.getElementById(k).onchange=e=>{if(k==='machine'){machine=e.target.value;document.getElementById('rpm').value=machine==='walk'?60/CW.T:BC.rpm;document.getElementById('dir').value=machine==='walk'?CW.dir:BC.dir;}else course=e.target.value;load('trial');setRun(false);};
+load('trial');requestAnimationFrame(t=>{last=t;frame(t);});
+</script></body></html>
