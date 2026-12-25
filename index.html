@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作96</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作97</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -25,7 +25,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 #propertyHead button{font-size:13px;min-height:28px;padding:4px 8px;flex:none}
 #numericSettings,#motorSettings{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center;flex:none}#numericSettings:empty,#motorSettings:empty{display:none}
 #numericSettings label,#motorSettings label,#motorSettings .motor-group{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px;max-width:100%}
-#numericSettings label input[type=number]{width:84px!important}#numericSettings label input,#motorSettings input,#numericSettings select,#motorSettings select{max-width:100%;min-height:34px;padding:5px 7px}
+#numericSettings .reference-control{display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:14px;white-space:nowrap}#numericSettings .reference-choices button{min-height:34px;padding:4px 9px;font-size:14px}#numericSettings label input[type=number]{width:84px!important}#numericSettings label input,#motorSettings input,#numericSettings select,#motorSettings select{max-width:100%;min-height:34px;padding:5px 7px}
 #notice{max-height:62px;flex:none;overflow:auto;overflow-wrap:anywhere;font-size:13px;color:#334967;padding:1px 3px;line-height:20px}#notice:empty{display:none}
 #viewbar{position:relative;z-index:3;flex:none;justify-content:space-between}#viewbar button,#viewbar select,#viewbar summary{min-height:34px;padding:5px 8px;font-size:14px}#zoom{width:4.4em}
 #transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,calc(100vw - 24px));display:flex;flex-direction:column;gap:10px}
@@ -45,7 +45,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  #editActions{gap:4px}.segmented button{font-size:14px}.history-actions button{padding:5px 7px;min-width:40px}
  #toolPanel{padding:4px;gap:3px}#tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}#tools button{padding:5px 2px;font-size:14px;min-height:35px;white-space:nowrap}
  #properties{padding-top:3px;gap:3px}#propertyHead{min-height:27px}#propertyHead button{min-height:27px}
- #numericSettings,#motorSettings{gap:4px 6px}#numericSettings label,#motorSettings label,#motorSettings .motor-group{font-size:13px}#numericSettings label input[type=number]{width:76px!important}
+ #numericSettings,#motorSettings{gap:4px 6px}#numericSettings label,#motorSettings label,#motorSettings .motor-group{font-size:13px}#numericSettings .reference-control,#numericSettings .reference-choices button{font-size:13px}#numericSettings .reference-choices button{padding:4px 8px}#numericSettings label input[type=number]{width:76px!important}
  #numericSettings select,#motorSettings select{font-size:13px;min-width:0}#motorSettings label{min-width:0}#motorSettings label select{min-width:0;flex:1 1 auto}
  #notice{max-height:53px;font-size:12px;line-height:17px}#viewbar{gap:3px}#viewbar button,#viewbar select,#viewbar summary{font-size:13px;min-height:31px;padding:4px 6px}#viewbar .row{gap:3px}#viewbar #zoom{width:4.1em}
  #transformMenu{position:static}#transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,100%)}#footer{gap:4px}#info{height:34px;font-size:12px}
@@ -55,7 +55,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作96</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作97</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -108,7 +108,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
   <div class="row"><label for="zoom" class="compact">表示倍率</label><select id="zoom" aria-label="表示倍率 (px/cm)"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>24</option><option>32</option><option id="zoomCustom" hidden></option></select><button id="fitView">全体表示</button><button id="centerOrigin" title="指定原点（未指定なら座標0,0）を画面中央に表示">原点を中央に</button></div>
  </div>
  <canvas id="cv" aria-label="機構の編集キャンバス"></canvas>
- <footer id="footer"><div id="info"></div><details id="helpMenu"><summary>操作方法</summary><div class="popup"><small>空白ドラッグ：表示位置を移動。2本指：拡大・縮小／表示位置の移動（設計は変更しません）。点：空白クリックで選択解除（未選択なら作成）・ドラッグで移動・長押し削除。棒：点から点へドラッグで作成／解除。グリッド1 cm。水色：A→B→Cの3点だけを一筆でドラッグ、水色の表示順路をなぞると解除（逆方向も可）。4点以上を通ると作成しません。3点間の棒が1本なら、描く順番に関係なくその棒がガイド、残りの点が滑動点になります。棒がない場合はA–Cがガイド、Bが滑動点。A–BとB–Cに棒がありA–Cに棒がなければ角度固定です。赤：任意の異なる2点間をドラッグで作成／解除（方向不問）。部品クリックで対応するモードを選択、重なりは繰り返しクリックで切替。黄ボタンを明示的に押してから点をクリックするとストッパーを設定／解除。全体移動：任意の点をドラッグ（吸着ONならその点のみを基準に全体を平行移動）。物理演算は別画面で試行できます。</small></div></details></footer>
+ <footer id="footer"><div id="info"></div><details id="helpMenu"><summary>操作方法</summary><div class="popup"><small>空白ドラッグ：表示位置を移動。2本指：拡大・縮小／表示位置の移動（設計は変更しません）。点：空白クリックで選択解除（未選択なら作成）・ドラッグで移動・長押し削除。棒：点から点へドラッグで作成／解除。棒や角度固定の寸法変更は自動が基本。図のA・B・Cに対応する基準ボタンで固定側を指定できます。グリッド1 cm。水色：A→B→Cの3点だけを一筆でドラッグ、水色の表示順路をなぞると解除（逆方向も可）。4点以上を通ると作成しません。3点間の棒が1本なら、描く順番に関係なくその棒がガイド、残りの点が滑動点になります。棒がない場合はA–Cがガイド、Bが滑動点。A–BとB–Cに棒がありA–Cに棒がなければ角度固定です。赤：任意の異なる2点間をドラッグで作成／解除（方向不問）。部品クリックで対応するモードを選択、重なりは繰り返しクリックで切替。黄ボタンを明示的に押してから点をクリックするとストッパーを設定／解除。全体移動：任意の点をドラッグ（吸着ONならその点のみを基準に全体を平行移動）。物理演算は別画面で試行できます。</small></div></details></footer>
 </main>
 <section id="simPanel" hidden><div id="simTop"><button id="simClose">← 編集に戻る</button><details id="simDiagDetails"><summary>起動診断</summary><div id="simDiagnostic" role="status"></div></details></div><iframe id="simFrame" title="物理シミュレーション"></iframe></section>
 <script>
@@ -219,12 +219,20 @@ function preferredBarBase(design,b){
  const la=linked(a),lq=linked(q);return lq&&!la?1:0;
 }
 let baseChoice=0,lastNumericKey='';
+function displayedBaseChoice(){return sel&&sel.kind+sel.id===lastNumericKey?baseChoice:0}
 function numericPanel(){let el=$('numericSettings'),key=sel?sel.kind+sel.id:'';if(key!==lastNumericKey){baseChoice=0;lastNumericKey=key;$('properties').scrollTop=0;$('notice').textContent=''}el.replaceChildren();if(!sel)return;
 function num(label,value,fn,min,max){let l=document.createElement('label'),e=document.createElement('input');l.append(label+' ');e.type='number';e.step='any';e.style.width='90px';e.value=Number.isFinite(value)?+value.toFixed(4):'';if(min!==undefined)e.min=min;if(max!==undefined)e.max=max;e.onchange=()=>{let v=e.valueAsNumber;if(!Number.isFinite(v)||min!==undefined&&v<min||max!==undefined&&v>max){draw();return}fn(v)};l.append(e);el.append(l)}
-function base(labels){let d=document.createElement('select');labels.forEach((t,i)=>{let o=document.createElement('option');o.value=i;o.textContent=t;d.append(o)});d.value=baseChoice;d.onchange=()=>{baseChoice=+d.value;numericPanel()};el.append(d)}
+function base(labels,titles){
+ const row=document.createElement('div');row.className='reference-control';row.setAttribute('role','group');row.setAttribute('aria-label','寸法変更の基準');
+ const caption=document.createElement('span');caption.textContent='基準';row.append(caption);
+ const choices=document.createElement('div');choices.className='segmented reference-choices';row.append(choices);
+ labels.forEach((t,i)=>{const b=document.createElement('button');b.type='button';b.dataset.baseChoice=String(i);b.textContent=t;b.title=titles[i];b.setAttribute('aria-label',titles[i]);b.setAttribute('aria-pressed',String(baseChoice===i));
+ b.onclick=()=>{if(gesture||baseChoice===i)return;baseChoice=i;numericPanel();draw(true);el.querySelector?.('[data-base-choice="'+i+'"]')?.focus?.({preventScroll:true})};choices.append(b)});
+ el.append(row);
+}
 if(sel.kind==='point'){let p=point(sel.id);num('X (cm)',p.x,v=>setPointCoordinate(p.id,'x',v));num('Y (cm)',p.y,v=>setPointCoordinate(p.id,'y',v));let l=document.createElement('label'),e=document.createElement('input');e.type='checkbox';e.checked=!!p.trace?.enabled;e.onchange=()=>edit(()=>{p.trace??={color:traceColors[0]};p.trace.enabled=e.checked});l.append(e,'軌跡');el.append(l);let d=document.createElement('select');traceColors.forEach((v,i)=>{let o=document.createElement('option');o.value=v;o.textContent='● '+(i+1);o.style.color=v;d.append(o)});d.value=p.trace?.color||traceColors[0];d.style.color=d.value;d.onchange=()=>edit(()=>{p.trace??={enabled:false};p.trace.color=d.value});el.append(d)}
-if(sel.kind==='bar'){let b=bar(sel.id),reverse=baseChoice===0?preferredBarBase(D,b):baseChoice===2,a=point(reverse?b.b:b.a),q=point(reverse?b.a:b.b);base(['自動（接続側優先）','作成開始側を基準','作成終了側を基準']);num('長さ (cm)',length(b),v=>changeBarLength(b,a,q,v,baseChoice===0),0.0001);num('方向 (°)',heading(a,q),v=>changeBarDirection(b,a,v,baseChoice===0),-360,360)}
-if(sel.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(kind(c)==='slider'){const r=role(c);el.append((r.singleGuide?'ガイド A–C・滑動点 B　':'')+'角度：'+(Number.isFinite(angle(r))?angle(r).toFixed(2)+'°':'未定義')+' ');let btn=document.createElement('button');btn.textContent='直線化（寸法維持）';btn.onclick=()=>straighten(c);el.append(btn);return}if(kind(c)!=='angle'){let p=document.createElement('span');p.textContent=pendingConstraintReason(c)+' 図のA・B・Cを確認してください。';p.style.fontSize='13px';p.style.color='#895c16';el.append(p);return}base(['自動（移動最小）','最初の辺を基準','最後の辺を基準']);num('角度 (°)',angle(c),v=>changeConstraintAngle(c,v,baseChoice),0,180)}
+if(sel.kind==='bar'){let b=bar(sel.id),reverse=baseChoice===0?preferredBarBase(D,b):baseChoice===2,a=point(reverse?b.b:b.a),q=point(reverse?b.a:b.b);base(['自動','A点','B点'],['自動：黒点を維持し、影響の小さい姿勢を選ぶ','A点を基準（位置を保持）','B点を基準（位置を保持）']);num('長さ (cm)',length(b),v=>changeBarLength(b,a,q,v,baseChoice===0),0.0001);num('方向 '+(reverse?'B→A':'A→B')+' (°)',heading(a,q),v=>changeBarDirection(b,a,v,baseChoice===0),-360,360)}
+if(sel.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(kind(c)==='slider'){const r=role(c);el.append((r.singleGuide?'ガイド A–C・滑動点 B　':'')+'角度：'+(Number.isFinite(angle(r))?angle(r).toFixed(2)+'°':'未定義')+' ');let btn=document.createElement('button');btn.textContent='直線化（寸法維持）';btn.onclick=()=>straighten(c);el.append(btn);return}if(kind(c)!=='angle'){let p=document.createElement('span');p.textContent=pendingConstraintReason(c)+' 図のA・B・Cを確認してください。';p.style.fontSize='13px';p.style.color='#895c16';el.append(p);return}base(['自動','A–B','B–C'],['自動：移動が小さい姿勢を選ぶ','A–Bを基準（AとBの位置を保持）','B–Cを基準（BとCの位置を保持）']);num('角度 (°)',angle(c),v=>changeConstraintAngle(c,v,baseChoice),0,180)}
 }
 function changeBarLength(b,a,q,len,automatic){
  if(!Number.isFinite(len)||len<=0)return;
@@ -579,15 +587,32 @@ function drawDesignDimensions(){
  occupied.push({...best,hw,hh});if(Math.hypot(best.x-l.x,best.y-l.y)>10)line([l.x,l.y],[best.x,best.y],'#94a3b8',0.7);dimensionLabel(ctx,best.x,best.y,l.text);
  }ctx.restore();
 }
-function drawConstraintLabels(){
- const raw=sel?.kind==='constraint'?D.constraints.find(v=>v.id===sel.id):null,c=raw?role(raw):null;
- const ids=gesture&&mode==='constraint'&&!gesture.touchKind&&!gesture.blank?gesture.path:c?[c.a,c.b,c.c]:[];
+// Endpoint labels are display-only; selecting a point still uses the normal canvas hit-test.
+function drawPartLabels(){
+ let ids=[],labels=[],color='#087d99';
+ if(gesture&&mode==='constraint'&&!gesture.touchKind&&!gesture.blank){ids=gesture.path.slice(0,4);labels=['A','B','C','4+']}
+ else if(sel?.kind==='constraint'){
+  const raw=D.constraints.find(v=>v.id===sel.id);if(!raw)return;
+  const c=role(raw),choice=displayedBaseChoice();ids=[c.a,c.b,c.c];labels=['A','B','C'];
+  if(c.kind==='angle'&&choice){labels[1]='B 基準';labels[choice===1?0:2]+=' 基準'}
+ }else if(sel?.kind==='bar'){
+  const b=bar(sel.id);if(!b)return;
+  ids=[b.a,b.b];labels=['A','B'];color='#233c70';
+  const choice=displayedBaseChoice();if(choice)labels[choice-1]+=' 基準';
+ }
  if(!ids.length)return;
- ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.fillStyle='#087d99';
+ ctx.save();ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.fillStyle=color;
  const placed=[];
- ids.slice(0,4).forEach((id,i)=>{const p=point(id);if(!p)return;const [x,y]=screen(p),label=['A','B','C','4+'][i];let tx=x,ty=y-16;
-  for(const [dx,dy] of [[0,-16],[-15,-16],[15,-16],[0,18],[-15,18],[15,18],[0,-30]]){const qx=Math.max(8,Math.min(w-8,x+dx)),qy=Math.max(8,Math.min(h-8,y+dy));if(!placed.some(q=>Math.abs(q[0]-qx)<17&&Math.abs(q[1]-qy)<15)){tx=qx;ty=qy;break}}
-  placed.push([tx,ty]);ctx.strokeText(label,tx,ty);ctx.fillText(label,tx,ty)
+ ids.forEach((id,i)=>{
+  const p=point(id);if(!p)return;
+  const [x,y]=screen(p),label=labels[i],hw=Math.min(w/2,Math.max(8,ctx.measureText(label).width/2+3));
+  let tx=Math.max(hw,Math.min(w-hw,x)),ty=Math.max(8,Math.min(h-8,y-16));
+  const side=Math.max(15,hw);
+  for(const [dx,dy] of [[0,-16],[-side,-16],[side,-16],[0,18],[-side,18],[side,18],[0,-30],[0,32]]){
+   const qx=Math.max(hw,Math.min(w-hw,x+dx)),qy=Math.max(8,Math.min(h-8,y+dy));
+   if(!placed.some(q=>Math.abs(q.x-qx)<q.hw+hw&&Math.abs(q.y-qy)<15)){tx=qx;ty=qy;break}
+  }
+  placed.push({x:tx,y:ty,hw});ctx.strokeText(label,tx,ty);ctx.fillText(label,tx,ty);
  });ctx.restore();
 }
 function draw(viewOnly=false){if(!gesture)unlockGesturePanel();ctx.clearRect(0,0,w,h);const [gx,gy]=screen({x:0,y:0}),mod=v=>((v%scale)+scale)%scale;for(let x=mod(gx);x<w;x+=scale)line([x,0],[x,h],'#e8ebef',1);for(let y=mod(gy);y<h;y+=scale)line([0,y],[w,y],'#e8ebef',1);if(gy>=0&&gy<=h)line([0,gy],[w,gy],'#c4cbd4',1);if(gx>=0&&gx<=w)line([gx,0],[gx,h],'#c4cbd4',1);const edges=new Map();function edge(a,b){let key=[a,b].sort((x,y)=>x-y).join(':');if(!edges.has(key))edges.set(key,{a,b,selected:false});return edges.get(key)}
@@ -597,7 +622,7 @@ for(let m of D.motors){let e=edge(m.a,m.b);e.motor=true;e.selected ||= sel?.kind
 for(const c of D.constraints){const solid=kind(c)!=='pending';for(const [a,b] of constraintPath(c)){let e=edge(a,b);e.cyan=true;e.solid ||= solid;e.selected ||= sel?.kind==='constraint'&&sel.id===c.id||sel?.kind==='point'&&[c.a,c.b,c.c].includes(sel.id)}}
 for(let e of edges.values()){let a=screen(point(e.a)),b=screen(point(e.b)),width=e.bar?3:0,layers=[];if(e.bar)layers.push(['#233c70',width,false]);if(e.motor){width=width?width+2:2;layers.push(['#d62728',width,false])}if(e.cyan){width=width?width+2:2;layers.push(['#25b9e6',width,!e.solid])}if(e.selected)layers.push(['#e59b18',width+2,false]);for(let [color,thick,dash] of layers.reverse()){ctx.setLineDash(dash?[5,4]:[]);line(a,b,color,thick)}ctx.setLineDash([])}
 if(sel?.kind==='motor'){let m=D.motors.find(v=>v.id===sel.id),c=m&&motorChoice(D,m);if(c){ctx.setLineDash([6,4]);for(const i of c.bars){let b=bar(i);line(screen(point(b.a)),screen(point(b.b)),'#d62728',2)}if(c.ref==='chassis'){for(const [a,b] of chassisEdges(D))line(screen(point(a)),screen(point(b)),'#d62728',2)}ctx.setLineDash([])}}
-if(gesture&&mode==='constraint'){let pts=gesture.path.map(i=>screen(point(i)));for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],'#25b9e6',3);if(pts.length)line(pts.at(-1),gesture.last,'#25b9e6',2)}if(gesture?.start&&['bar','motor'].includes(mode) &&gesture.moved)line(screen(gesture.start),gesture.last,'#8799bc',2);for(let p of D.points){let [x,y]=screen(p);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=p.type==='black'?'#111':'white';ctx.fill();ctx.strokeStyle='#17233b';ctx.lineWidth=1.5;ctx.stroke();if(p.stopper){ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#e4b900';ctx.lineWidth=2;ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([])}if(sel?.kind==='point'&&sel.id===p.id||relatedPoints.has(p.id)){ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.strokeStyle='#e59b18';ctx.lineWidth=2;ctx.stroke()}}drawConstraintLabels();if(showDimensions){drawDesignDimensions();}let op=point(D.originId);if(op){let [ox,oy]=screen(op);ctx.setLineDash([]);line([ox-12,oy],[ox+12,oy],'#159447',2);line([ox,oy-12],[ox,oy+12],'#159447',2);ctx.fillStyle='#159447';ctx.font='12px system-ui';ctx.fillText('原点',ox+13,oy-8)}if(viewOnly)return;$('originSet').disabled=sel?.kind!=='point';$('originClear').disabled=!op;let s=sel?.kind==='point'?point(sel.id):sel?.kind==='bar'?bar(sel.id):null;$('info').textContent=`点 ${D.points.length} / 棒 ${D.bars.length} / 水色拘束 ${D.constraints.length} / モーター ${D.motors.length} / ストッパー ${D.points.filter(p=>p.stopper).length}`+(s?(sel.kind==='point'?` ｜点 (${s.x}, ${s.y}) cm${s.stopper?" ｜ストッパーあり":""} ｜同位置 ${D.points.filter(p=>p.x===s.x&&p.y===s.y).length} 点`:` ｜棒：${Math.hypot(point(s.a).x-point(s.b).x,point(s.a).y-point(s.b).y).toFixed(2)} cm`):'');if(sel?.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(c)$('info').textContent+=` ｜${kind(c)==='angle'?`角度固定：${angle(c).toFixed(1)}°`:kind(c)==='slider'?'スライダー':'仕様未確定'}`} $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('back').disabled=sel?.kind!=='point';$('del').disabled=!sel;$('selectedLabel').textContent=sel?(sel.kind==='point'?(point(sel.id)?.type==='black'?'黒点':'白点'):sel.kind==='bar'?'棒':sel.kind==='motor'?'モーター':sel.kind==='constraint'?(kind(D.constraints.find(v=>v.id===sel.id))==='angle'?'角度固定':kind(D.constraints.find(v=>v.id===sel.id))==='slider'?'スライダー':'水色拘束（未確定）'):'部品'):'部品を選択すると設定を表示';motorPanel();numericPanel();updateControls()}
+if(gesture&&mode==='constraint'){let pts=gesture.path.map(i=>screen(point(i)));for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],'#25b9e6',3);if(pts.length)line(pts.at(-1),gesture.last,'#25b9e6',2)}if(gesture?.start&&['bar','motor'].includes(mode) &&gesture.moved)line(screen(gesture.start),gesture.last,'#8799bc',2);for(let p of D.points){let [x,y]=screen(p);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=p.type==='black'?'#111':'white';ctx.fill();ctx.strokeStyle='#17233b';ctx.lineWidth=1.5;ctx.stroke();if(p.stopper){ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#e4b900';ctx.lineWidth=2;ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([])}if(sel?.kind==='point'&&sel.id===p.id||relatedPoints.has(p.id)){ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.strokeStyle='#e59b18';ctx.lineWidth=2;ctx.stroke()}}drawPartLabels();if(showDimensions){drawDesignDimensions();}let op=point(D.originId);if(op){let [ox,oy]=screen(op);ctx.setLineDash([]);line([ox-12,oy],[ox+12,oy],'#159447',2);line([ox,oy-12],[ox,oy+12],'#159447',2);ctx.fillStyle='#159447';ctx.font='12px system-ui';ctx.fillText('原点',ox+13,oy-8)}if(viewOnly)return;$('originSet').disabled=sel?.kind!=='point';$('originClear').disabled=!op;let s=sel?.kind==='point'?point(sel.id):sel?.kind==='bar'?bar(sel.id):null;$('info').textContent=`点 ${D.points.length} / 棒 ${D.bars.length} / 水色拘束 ${D.constraints.length} / モーター ${D.motors.length} / ストッパー ${D.points.filter(p=>p.stopper).length}`+(s?(sel.kind==='point'?` ｜点 (${s.x}, ${s.y}) cm${s.stopper?" ｜ストッパーあり":""} ｜同位置 ${D.points.filter(p=>p.x===s.x&&p.y===s.y).length} 点`:` ｜棒：${Math.hypot(point(s.a).x-point(s.b).x,point(s.a).y-point(s.b).y).toFixed(2)} cm`):'');if(sel?.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(c)$('info').textContent+=` ｜${kind(c)==='angle'?`角度固定：${angle(c).toFixed(1)}°`:kind(c)==='slider'?'スライダー':'仕様未確定'}`} $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('back').disabled=sel?.kind!=='point';$('del').disabled=!sel;$('selectedLabel').textContent=sel?(sel.kind==='point'?(point(sel.id)?.type==='black'?'黒点':'白点'):sel.kind==='bar'?'棒':sel.kind==='motor'?'モーター':sel.kind==='constraint'?(kind(D.constraints.find(v=>v.id===sel.id))==='angle'?'角度固定':kind(D.constraints.find(v=>v.id===sel.id))==='slider'?'スライダー':'水色拘束（未確定）'):'部品'):'部品を選択すると設定を表示';motorPanel();numericPanel();updateControls()}
 function pivot(d){let p=d.points.find(p=>p.id===d.originId);return p?{x:p.x,y:p.y}:{x:0,y:0}}
 function transformDesign(before,a,b,c,d){if(!before.points.length||![a,b,c,d].every(Number.isFinite))return null;let out=clone(before),o=pivot(before);for(let p of out.points){let x=p.x-o.x,y=p.y-o.y;p.x=o.x+a*x+b*y;p.y=o.y+c*x+d*y;if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return null}if(a*d-b*c<0)for(let m of out.motors)m.direction=-m.direction;return out}
 function scaledDesign(before,f){return Number.isFinite(f)&&f>0?transformDesign(before,f,0,0,f):null}
