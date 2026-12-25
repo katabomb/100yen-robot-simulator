@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作99</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作100</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -34,6 +34,8 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 #cv{flex:1 1 0;min-height:180px;height:0;width:100%;background:white;border:1px solid #abb4c2;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:block}
 #footer{flex:none;min-width:0;display:flex;gap:8px;align-items:flex-start}#info{flex:1 1 auto;height:24px;overflow:auto;white-space:nowrap;font-size:13px;padding:3px 1px}
 #helpMenu{position:relative;flex:none;font-size:13px}#helpMenu summary{padding:3px 0;color:#485b72}#helpMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(560px,calc(100vw - 24px));line-height:1.65;z-index:5}
+#costMenu{position:relative;flex:none;font-size:13px}#costMenu summary{padding:3px 0;color:#245c92;font-weight:650;white-space:nowrap}#costMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(450px,calc(100vw - 24px));line-height:1.5;font-size:13px;z-index:6}
+#costMenu h2{font-size:16px;margin:0 0 8px}#costMenu h3{font-size:14px;margin:10px 0 3px}#costMenu p{margin:5px 0}#costMenu dl{margin:0}#costMenu dt{font-weight:650}#costMenu dd{margin:0 0 6px;overflow-wrap:anywhere}#costMenu .cost-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}#costMenu .cost-row strong{white-space:nowrap}#costMenu .cost-sum{border-top:1px solid var(--line);padding-top:6px;font-size:15px}#costMenu a{color:#176bb3;text-underline-offset:2px}#costPending{color:#895c16}
 #simPanel{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:4px;padding:6px 10px;min-height:300px}#simTop{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
 #simDiagDetails{font-size:13px;max-height:25vh;overflow:auto}#simDiagnostic{padding:5px;background:white;white-space:pre-wrap;overflow-wrap:anywhere}#simFrame{flex:1 1 0;min-height:220px;height:0;width:100%;border:0}
 @media(max-width:850px){.brand{font-size:17px}#runActions{margin-left:0}#topbar{gap:5px}#info{height:36px;white-space:normal}}
@@ -51,11 +53,12 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  #transformMenu{position:static}#transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,100%)}#footer{gap:4px}#info{height:34px;font-size:12px}
  #simPanel{padding:4px 5px}#simTop button{min-height:34px}
 }
+@media(max-width:640px){#footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}#info{grid-column:1/-1}#costMenu{justify-self:start}#helpMenu{justify-self:end}#costMenu .popup{left:0;right:auto;width:min(450px,calc(100vw - 12px))}}
 @media(max-width:350px){#tools button{font-size:12px}#propertyHead{gap:3px}#propertyHead button{padding:3px 5px}#numericSettings label input[type=number]{width:69px!important}.brand{font-size:15px}}
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作99</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作100</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -108,7 +111,26 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
   <div class="row"><label for="zoom" class="compact">表示倍率</label><select id="zoom" aria-label="表示倍率 (px/cm)"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>24</option><option>32</option><option id="zoomCustom" hidden></option></select><button id="fitView">全体表示</button><button id="centerOrigin" title="指定原点（未指定なら座標0,0）を画面中央に表示">原点を中央に</button></div>
  </div>
  <canvas id="cv" aria-label="機構の編集キャンバス"></canvas>
- <footer id="footer"><div id="info"></div><details id="helpMenu"><summary>操作方法</summary><div class="popup"><small>空白ドラッグ：表示位置を移動。2本指：拡大・縮小／表示位置の移動（設計は変更しません）。点：空白クリックで選択解除（未選択なら作成）・ドラッグで移動・長押し削除。棒：点から点へドラッグで作成／解除。棒や角度固定の寸法変更は自動が基本。図のA・B・Cに対応する基準ボタンで固定側を指定できます。グリッド1 cm。水色：A→B→Cの3点だけを一筆でドラッグ、水色の表示順路をなぞると解除（逆方向も可）。4点以上を通ると作成しません。3点間の棒が1本なら、描く順番に関係なくその棒がガイド、残りの点が滑動点になります。棒がない場合はA–Cがガイド、Bが滑動点。A–BとB–Cに棒がありA–Cに棒がなければ角度固定です。赤：任意の異なる2点間をドラッグで作成／解除（方向不問）。部品クリックで対応するモードを選択、重なりは繰り返しクリックで切替。黄ボタンを明示的に押してから点をクリックするとストッパーを設定／解除。全体移動：任意の点をドラッグ（吸着ONならその点のみを基準に全体を平行移動）。物理演算は別画面で試行できます。</small></div></details></footer>
+ <footer id="footer"><div id="info"></div><details id="costMenu"><summary id="costTotal">概算材料費：0円</summary><div class="popup" id="costPanel">
+ <h2>概算材料費（税抜）</h2>
+ <dl>
+  <dt class="cost-row">棒材・接着剤 <strong id="costBarYen">0円</strong></dt>
+  <dd><span id="costBarLength">0 cm</span> × 0.15円/cm<br><small id="costBarBreakdown"></small></dd>
+  <dt class="cost-row">関節 <strong id="costJointYen">0円</strong></dt>
+  <dd><span id="costJoints">0か所</span> × 1円/か所</dd>
+  <dt class="cost-row">モーター（減速込み） <strong id="costMotorYen">0円</strong></dt>
+  <dd><span id="costMotors">0個</span> × 100円/個</dd>
+ </dl>
+ <p class="cost-row cost-sum"><strong>合計</strong> <strong id="costExact">0円</strong></p>
+ <small>常時表示の金額は1円単位に四捨五入。部品の使用量で按分する概算です。</small>
+ <p id="costPending" hidden></p>
+ <h3>算出根拠</h3>
+ <p>竹丸箸20cm×80本100円（0.0625円/cm）とアイスバー11.3cm×60本100円（約0.1475円/cm）の平均約0.105円/cmに、接着剤（20本100円、棒200cmに2本使用と仮定）の0.05円/cmを加え、0.15円/cmとしています。</p>
+ <p>ストロー100本100円（1本から16関節分、0.0625円/関節）と画鋲50個100円（2円/関節）の平均を丸め、1円/関節としています。動力は毛玉取り器・プチ電車を想定し100円/個です。</p>
+ <p>仮想骨格は既存棒と重複しない最短接続分を計上。回転関節は別々の剛体が接続する軸1か所につき1個（同軸の複数棒は1個）。一体化した角度固定部分・孤立点・棒の自由端は対象外。滑動関節も1か所1個。ストッパーや拘束自体の追加材料、工具、端材、税、購入単位による余りは別計上しません。</p>
+ <p>作者の実際の工作経験に基づく概算で、現在の店頭価格や実際の購入金額・製作可能性を保証するものではありません。</p>
+ <p><a href="https://sites.google.com/view/yawatahama-mise-clinic/" target="_blank" rel="noopener noreferrer">実際の100均ロボットの制作例（リアル100均ロボ） ↗</a></p>
+ </div></details><details id="helpMenu"><summary>操作方法</summary><div class="popup"><small>空白ドラッグ：表示位置を移動。2本指：拡大・縮小／表示位置の移動（設計は変更しません）。点：空白クリックで選択解除（未選択なら作成）・ドラッグで移動・長押し削除。棒：点から点へドラッグで作成／解除。棒や角度固定の寸法変更は自動が基本。図のA・B・Cに対応する基準ボタンで固定側を指定できます。グリッド1 cm。水色：A→B→Cの3点だけを一筆でドラッグ、水色の表示順路をなぞると解除（逆方向も可）。4点以上を通ると作成しません。3点間の棒が1本なら、描く順番に関係なくその棒がガイド、残りの点が滑動点になります。棒がない場合はA–Cがガイド、Bが滑動点。A–BとB–Cに棒がありA–Cに棒がなければ角度固定です。赤：任意の異なる2点間をドラッグで作成／解除（方向不問）。部品クリックで対応するモードを選択、重なりは繰り返しクリックで切替。黄ボタンを明示的に押してから点をクリックするとストッパーを設定／解除。全体移動：任意の点をドラッグ（吸着ONならその点のみを基準に全体を平行移動）。物理演算は別画面で試行できます。</small></div></details></footer>
 </main>
 <section id="simPanel" hidden><div id="simTop"><button id="simClose">← 編集に戻る</button><details id="simDiagDetails"><summary>起動診断</summary><div id="simDiagnostic" role="status"></div></details></div><iframe id="simFrame" title="物理シミュレーション"></iframe></section>
 <script>
@@ -189,6 +211,72 @@ function constraintRoles(d,has){
 function chassisEdges(d){const black=d.points.filter(p=>p.type==='black'),par=new Map(black.map(p=>[p.id,p.id])),root=i=>par.get(i)===i?i:root(par.get(i)),join=(a,b)=>par.set(root(a),root(b)),edges=[],out=[];for(const b of d.bars)if(par.has(b.a)&&par.has(b.b))join(b.a,b.b);for(let i=0;i<black.length;i++)for(let j=i+1;j<black.length;j++){let a=black[i],b=black[j];edges.push([a.id,b.id,Math.hypot(a.x-b.x,a.y-b.y)])}edges.sort((a,b)=>a[2]-b[2]);for(const [a,b] of edges)if(root(a)!==root(b)){join(a,b);out.push([a,b])}return out;}
 function motorChoices(d,m){const bars=d.bars,n=bars.length,black=new Set(d.points.filter(p=>p.type==='black').map(p=>p.id)),par=Array.from({length:n+1},(_,i)=>i),root=i=>par[i]===i?i:par[i]=root(par[i]),join=(a,b)=>par[root(a)]=root(b),key=(a,b)=>bars.findIndex(v=>v.a===a&&v.b===b||v.a===b&&v.b===a);bars.forEach((b,i)=>{if(black.has(b.a)&&black.has(b.b))join(i,n)});for(const c of constraintRoles(d,(a,b)=>key(a,b)>=0))if(c.kind==='angle')join(key(c.a,c.b),key(c.b,c.c));let k=key(m.a,m.b),drive=k<0?-1:root(k),out=[];for(const axis of [m.a,m.b]){let other=axis===m.a?m.b:m.a,groups=new Map();bars.forEach((b,i)=>{let r=root(i);if(!groups.has(r))groups.set(r,{ids:new Set(),bars:[]});let g=groups.get(r);g.ids.add(b.a);g.ids.add(b.b);g.bars.push(b.id)});if(black.size){let r=root(n);if(!groups.has(r))groups.set(r,{ids:new Set(),bars:[]});for(const i of black)groups.get(r).ids.add(i)}for(const [r,g] of groups)if(r!==drive&&g.ids.has(axis)&&!g.ids.has(other))out.push({axis,ref:r===root(n)?'chassis':g.bars[0],bars:g.bars,root:r});}return out}
 function motorChoice(d,m){let c=motorChoices(d,m);if(m.mount){return c.find(v=>v.axis===m.mount.axis&&(v.ref===m.mount.ref||v.bars.includes(m.mount.ref)))}return c.find(v=>v.ref==='chassis')||(c.length===1?c[0]:null)}
+// Material cost: estimated consumed amounts, excluding tax. Never mutates a design.
+// Match the virtual chassis and rigid-body grouping used by simulator.build().
+const MATERIAL_COST_RATES=Object.freeze({barCm:0.15,joint:1,motor:100});
+function materialCost(d){
+ const points=new Map(d.points.map(p=>[p.id,p])),black=new Set(d.points.filter(p=>p.type==='black').map(p=>p.id));
+ const key=(a,b)=>a<b?a+':'+b:b+':'+a;
+ const length=(a,b)=>{const p=points.get(a),q=points.get(b);return Math.hypot(p.x-q.x,p.y-q.y)};
+ // Preview the same missing drive rods that simOpen adds, without changing the editor.
+ const bars=d.bars.slice(),index=new Map();
+ bars.forEach((b,i)=>{const k=key(b.a,b.b);if(!index.has(k))index.set(k,i)});
+ let explicitCm=0,driveCm=0;for(const b of bars)explicitCm+=length(b.a,b.b);
+ for(const m of d.motors){const k=key(m.a,m.b);if(index.has(k))continue;index.set(k,bars.length);bars.push({a:m.a,b:m.b});driveCm+=length(m.a,m.b)}
+ const has=(a,b)=>index.has(key(a,b)),n=bars.length;
+ let chassisCm=0;for(const [a,b] of chassisEdges({...d,bars}))chassisCm+=length(a,b);
+ // Angle-fixed bars and the black-point chassis belong to a single rigid group.
+ // A pivot at a shared point is one physical joint, even if 3+ groups meet there.
+ const parent=Array.from({length:n+1},(_,i)=>i);
+ function root(i){while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i]}return i}
+ function join(a,b){parent[root(a)]=root(b)}
+ for(let i=0;i<n;i++)if(black.has(bars[i].a)&&black.has(bars[i].b))join(i,n);
+ const roles=constraintRoles(d,has);
+ for(const c of roles)if(c.kind==='angle')join(index.get(key(c.a,c.b)),index.get(key(c.b,c.c)));
+ const owners=new Map(d.points.map(p=>[p.id,new Set()]));
+ for(let i=0;i<n;i++){const r=root(i);owners.get(bars[i].a).add(r);owners.get(bars[i].b).add(r)}
+ for(const id of black)owners.get(id).add(root(n));
+ const pivotIds=d.points.filter(p=>owners.get(p.id).size>=2).map(p=>p.id);
+ // A slider is a separate moving connection, if its guide/slide bodies are
+ // structurally identifiable and distinct. Geometry need not yet be aligned.
+ const slideKeys=new Set();let unresolved=0;
+ for(const c of roles){
+  if(c.kind==='pending'){unresolved++;continue}
+  if(c.kind!=='slider')continue;
+  const A=owners.get(c.a),B=owners.get(c.b),C=owners.get(c.c);
+  const common=[...A].find(r=>C.has(r));
+  if(B.size!==1||(common===undefined&&(A.size!==1||C.size!==1))){unresolved++;continue}
+  const a=common??[...A][0],b=[...B][0],z=common??[...C][0];
+  if(a===b&&b===z)continue;
+  slideKeys.add(c.b+':'+key(c.a,c.c));
+ }
+ const rotationJoints=pivotIds.length,slidingJoints=slideKeys.size,joints=rotationJoints+slidingJoints,motors=d.motors.length;
+ const barCm=explicitCm+driveCm+chassisCm,barYen=barCm*MATERIAL_COST_RATES.barCm,jointYen=joints*MATERIAL_COST_RATES.joint,motorYen=motors*MATERIAL_COST_RATES.motor;
+ return {explicitCm,driveCm,chassisCm,barCm,rotationJoints,slidingJoints,joints,motors,barYen,jointYen,motorYen,totalYen:barYen+jointYen+motorYen,unresolved,pivotIds};
+}
+function materialNumber(n,digits=2){return Number.isFinite(n)?Number(n.toFixed(digits)).toLocaleString('ja-JP',{maximumFractionDigits:digits}):'範囲外'}
+let lastMaterialSignature='';
+function updateMaterialCost(){
+ // Dragging is not an edit commit yet. Avoid recomputing an O(black points²)
+ // virtual chassis on every pointermove; refresh after release/Undo/load etc.
+ if(gesture)return;
+ const signature=JSON.stringify([D.points.map(p=>[p.id,p.type,p.x,p.y]),D.bars,D.constraints,D.motors.map(m=>[m.a,m.b])]);
+ if(signature===lastMaterialSignature)return;
+ lastMaterialSignature=signature;
+ const c=materialCost(D),n=materialNumber;
+ $('costTotal').textContent=Number.isFinite(c.totalYen)?'概算材料費：'+n(Math.round(c.totalYen),0)+'円':'概算材料費：範囲外';
+ $('costBarLength').textContent=n(c.barCm)+' cm';
+ $('costBarBreakdown').textContent='紺棒 '+n(c.explicitCm)+' cm ／ 仮想骨格 '+n(c.chassisCm)+' cm ／ モーター用自動追加棒 '+n(c.driveCm)+' cm';
+ $('costBarYen').textContent=n(c.barYen)+'円';
+ $('costJoints').textContent=c.joints+'か所（回転 '+c.rotationJoints+'・滑動 '+c.slidingJoints+'）';
+ $('costJointYen').textContent=n(c.jointYen)+'円';
+ $('costMotors').textContent=c.motors+'個';
+ $('costMotorYen').textContent=n(c.motorYen)+'円';
+ $('costExact').textContent=n(c.totalYen)+'円';
+ $('costPending').hidden=!c.unresolved;
+ $('costPending').textContent=c.unresolved?'未確定または所属剛体が曖昧な水色拘束 '+c.unresolved+' 件は関節費に未計上です。':'';
+}
+
 function motorPanel(){
  const el=$('motorSettings'),m=sel?.kind==='motor'?D.motors.find(v=>v.id===sel.id):null;el.replaceChildren();if(!m)return;
  function label(text,...nodes){const l=document.createElement('label');l.append(text,...nodes);el.append(l);return l}
@@ -624,7 +712,7 @@ for(let m of D.motors){let e=edge(m.a,m.b);e.motor=true;e.selected ||= sel?.kind
 for(const c of D.constraints){const solid=kind(c)!=='pending';for(const [a,b] of constraintPath(c)){let e=edge(a,b);e.cyan=true;e.solid ||= solid;e.selected ||= sel?.kind==='constraint'&&sel.id===c.id||sel?.kind==='point'&&[c.a,c.b,c.c].includes(sel.id)}}
 for(let e of edges.values()){let a=screen(point(e.a)),b=screen(point(e.b)),width=e.bar?3:0,layers=[];if(e.bar)layers.push(['#233c70',width,false]);if(e.motor){width=width?width+2:2;layers.push(['#d62728',width,false])}if(e.cyan){width=width?width+2:2;layers.push(['#25b9e6',width,!e.solid])}if(e.selected)layers.push(['#e59b18',width+2,false]);for(let [color,thick,dash] of layers.reverse()){ctx.setLineDash(dash?[5,4]:[]);line(a,b,color,thick)}ctx.setLineDash([])}
 if(sel?.kind==='motor'){let m=D.motors.find(v=>v.id===sel.id),c=m&&motorChoice(D,m);if(c){ctx.setLineDash([6,4]);for(const i of c.bars){let b=bar(i);line(screen(point(b.a)),screen(point(b.b)),'#d62728',2)}if(c.ref==='chassis'){for(const [a,b] of chassisEdges(D))line(screen(point(a)),screen(point(b)),'#d62728',2)}ctx.setLineDash([])}}
-if(gesture&&mode==='constraint'){let pts=gesture.path.map(i=>screen(point(i)));for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],'#25b9e6',3);if(pts.length)line(pts.at(-1),gesture.last,'#25b9e6',2)}if(gesture?.start&&['bar','motor'].includes(mode) &&gesture.moved)line(screen(gesture.start),gesture.last,'#8799bc',2);for(let p of D.points){let [x,y]=screen(p);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=p.type==='black'?'#111':'white';ctx.fill();ctx.strokeStyle='#17233b';ctx.lineWidth=1.5;ctx.stroke();if(p.stopper){ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#e4b900';ctx.lineWidth=2;ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([])}if(sel?.kind==='point'&&sel.id===p.id||relatedPoints.has(p.id)){ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.strokeStyle='#e59b18';ctx.lineWidth=2;ctx.stroke()}}drawPartLabels();if(showDimensions){drawDesignDimensions();}let op=point(D.originId);if(op){let [ox,oy]=screen(op);ctx.setLineDash([]);line([ox-12,oy],[ox+12,oy],'#159447',2);line([ox,oy-12],[ox,oy+12],'#159447',2);ctx.fillStyle='#159447';ctx.font='12px system-ui';ctx.fillText('原点',ox+13,oy-8)}if(viewOnly)return;$('originSet').disabled=sel?.kind!=='point';$('originClear').disabled=!op;let s=sel?.kind==='point'?point(sel.id):sel?.kind==='bar'?bar(sel.id):null;$('info').textContent=`点 ${D.points.length} / 棒 ${D.bars.length} / 水色拘束 ${D.constraints.length} / モーター ${D.motors.length} / ストッパー ${D.points.filter(p=>p.stopper).length}`+(s?(sel.kind==='point'?` ｜点 (${formatEditorNumber(s.x)}, ${formatEditorNumber(s.y)}) cm${s.stopper?" ｜ストッパーあり":""} ｜同位置 ${D.points.filter(p=>p.x===s.x&&p.y===s.y).length} 点`:` ｜棒：${formatEditorNumber(length(s))} cm`):'');if(sel?.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(c)$('info').textContent+=` ｜${kind(c)==='angle'?`角度固定：${Number.isFinite(angle(c))?formatEditorNumber(angle(c))+'°':'未定義'}`:kind(c)==='slider'?'スライダー':'仕様未確定'}`} $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('back').disabled=sel?.kind!=='point';$('del').disabled=!sel;$('selectedLabel').textContent=sel?(sel.kind==='point'?(point(sel.id)?.type==='black'?'黒点':'白点'):sel.kind==='bar'?'棒':sel.kind==='motor'?'モーター':sel.kind==='constraint'?(kind(D.constraints.find(v=>v.id===sel.id))==='angle'?'角度固定':kind(D.constraints.find(v=>v.id===sel.id))==='slider'?'スライダー':'水色拘束（未確定）'):'部品'):'部品を選択すると設定を表示';motorPanel();numericPanel();updateControls()}
+if(gesture&&mode==='constraint'){let pts=gesture.path.map(i=>screen(point(i)));for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],'#25b9e6',3);if(pts.length)line(pts.at(-1),gesture.last,'#25b9e6',2)}if(gesture?.start&&['bar','motor'].includes(mode) &&gesture.moved)line(screen(gesture.start),gesture.last,'#8799bc',2);for(let p of D.points){let [x,y]=screen(p);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=p.type==='black'?'#111':'white';ctx.fill();ctx.strokeStyle='#17233b';ctx.lineWidth=1.5;ctx.stroke();if(p.stopper){ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#e4b900';ctx.lineWidth=2;ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([])}if(sel?.kind==='point'&&sel.id===p.id||relatedPoints.has(p.id)){ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.strokeStyle='#e59b18';ctx.lineWidth=2;ctx.stroke()}}drawPartLabels();if(showDimensions){drawDesignDimensions();}let op=point(D.originId);if(op){let [ox,oy]=screen(op);ctx.setLineDash([]);line([ox-12,oy],[ox+12,oy],'#159447',2);line([ox,oy-12],[ox,oy+12],'#159447',2);ctx.fillStyle='#159447';ctx.font='12px system-ui';ctx.fillText('原点',ox+13,oy-8)}if(viewOnly)return;$('originSet').disabled=sel?.kind!=='point';$('originClear').disabled=!op;let s=sel?.kind==='point'?point(sel.id):sel?.kind==='bar'?bar(sel.id):null;$('info').textContent=`点 ${D.points.length} / 棒 ${D.bars.length} / 水色拘束 ${D.constraints.length} / モーター ${D.motors.length} / ストッパー ${D.points.filter(p=>p.stopper).length}`+(s?(sel.kind==='point'?` ｜点 (${formatEditorNumber(s.x)}, ${formatEditorNumber(s.y)}) cm${s.stopper?" ｜ストッパーあり":""} ｜同位置 ${D.points.filter(p=>p.x===s.x&&p.y===s.y).length} 点`:` ｜棒：${formatEditorNumber(length(s))} cm`):'');if(sel?.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(c)$('info').textContent+=` ｜${kind(c)==='angle'?`角度固定：${Number.isFinite(angle(c))?formatEditorNumber(angle(c))+'°':'未定義'}`:kind(c)==='slider'?'スライダー':'仕様未確定'}`} $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('back').disabled=sel?.kind!=='point';$('del').disabled=!sel;$('selectedLabel').textContent=sel?(sel.kind==='point'?(point(sel.id)?.type==='black'?'黒点':'白点'):sel.kind==='bar'?'棒':sel.kind==='motor'?'モーター':sel.kind==='constraint'?(kind(D.constraints.find(v=>v.id===sel.id))==='angle'?'角度固定':kind(D.constraints.find(v=>v.id===sel.id))==='slider'?'スライダー':'水色拘束（未確定）'):'部品'):'部品を選択すると設定を表示';motorPanel();numericPanel();updateControls();updateMaterialCost()}
 function pivot(d){let p=d.points.find(p=>p.id===d.originId);return p?{x:p.x,y:p.y}:{x:0,y:0}}
 function transformDesign(before,a,b,c,d){if(!before.points.length||![a,b,c,d].every(Number.isFinite))return null;let out=clone(before),o=pivot(before);for(let p of out.points){let x=p.x-o.x,y=p.y-o.y;p.x=o.x+a*x+b*y;p.y=o.y+c*x+d*y;if(!Number.isFinite(p.x)||!Number.isFinite(p.y))return null}if(a*d-b*c<0)for(let m of out.motors)m.direction=-m.direction;return out}
 function scaledDesign(before,f){return Number.isFinite(f)&&f>0?transformDesign(before,f,0,0,f):null}
@@ -876,8 +964,8 @@ function closePopup(name){
  else $(name+'Menu').open=false;
 }
 document.addEventListener('click',e=>{
- const panels=[['jsonPanel','json'],['sharePanel','share'],['sampleMenu','sample'],['transformMenu','transform'],['helpMenu','help']];
+ const panels=[['jsonPanel','json'],['sharePanel','share'],['sampleMenu','sample'],['transformMenu','transform'],['helpMenu','help'],['costMenu','cost']];
  for(const [id,name] of panels){const p=$(id),toggle=name==='json'||name==='share'?$(name+'Toggle'):null; if(!p.contains(e.target)&&!toggle?.contains(e.target))closePopup(name);}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const n of ['json','share','sample','transform','help'])closePopup(n)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const n of ['json','share','sample','transform','help','cost'])closePopup(n)});
 </script></body></html>
