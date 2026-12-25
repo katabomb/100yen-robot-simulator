@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作95</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作96</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -7,7 +7,7 @@ button,select,input,summary,.action-link{font:inherit;color:inherit}
 button,select,input:not([type=range]):not([type=checkbox]),summary.menu-trigger{min-height:36px;padding:6px 10px;border:1px solid #aab3c0;border-radius:6px;background:#fff}
 button,summary{cursor:pointer}button:disabled{opacity:.4;cursor:default}button.active,button[aria-pressed=true],summary.active{background:#dce8ff;border-color:var(--blue)}button.primary{background:#245c92;color:white;border-color:#245c92;font-weight:600}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #176bb3;outline-offset:2px}
-#editorApp{height:100vh;height:100dvh;min-height:420px;display:flex;flex-direction:column;gap:6px;padding:8px 12px}
+#editorApp{height:100vh;height:100dvh;min-height:420px;overflow-anchor:none;display:flex;flex-direction:column;gap:6px;padding:8px 12px}
 .row{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.spacer{flex:1 1 auto}.compact{font-size:14px}small{color:#596579;line-height:1.45}
 #topbar{flex:none;position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;z-index:4}
 .brand{font-size:19px;font-weight:700;white-space:nowrap;margin:0}.version{font-size:11px;color:#596579;font-weight:400;margin-left:5px}
@@ -17,16 +17,16 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 #sampleList{left:0;width:max-content;min-width:220px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:5px}#sampleList button{text-align:left}
 #jsonPanel,#sharePanel{left:0;width:min(720px,100%)}#jsonPanel textarea,#sharePanel textarea{width:100%;font:13px monospace;resize:vertical;margin:5px 0}#jsonFile{max-width:100%;font-size:14px}#shareStatus,#fileStatus{overflow-wrap:anywhere;font-size:13px;line-height:1.4}
 #editActions{flex:none;justify-content:space-between}.segmented{display:flex;gap:0}.segmented button{border-radius:0;margin:0;white-space:nowrap}.segmented button:first-child{border-radius:6px 0 0 6px}.segmented button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
-#toolPanel{flex:none;border:1px solid var(--line);border-radius:8px;background:white;padding:6px;display:flex;flex-direction:column;gap:5px}
+#toolPanel{flex:none;border:1px solid var(--line);border-radius:8px;background:white;padding:6px;display:flex;flex-direction:column;gap:5px}#tools{flex:none}
 #tools{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 #tools button{white-space:nowrap;font-weight:550}.tool-bar{color:#233c70}.tool-constraint{color:#087d99}.tool-motor{color:#b52630}.tool-stopper{color:#927000}
-#properties{min-width:0;border-top:1px solid #e1e5eb;padding:4px 2px 0;height:77px;display:flex;flex-direction:column;gap:3px;overflow:auto}
-#propertyHead{display:flex;align-items:center;gap:5px;min-height:29px;flex:0 0 auto}#selectedLabel{font-size:14px;font-weight:650;color:#334967}
-#propertyHead button{font-size:13px;min-height:28px;padding:4px 8px}
-#numericSettings,#motorSettings{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center}#numericSettings:empty,#motorSettings:empty{display:none}
+#properties{min-width:0;min-height:0;border-top:1px solid #e1e5eb;padding:4px 2px 0;display:flex;flex-direction:column;gap:3px;overflow:auto;flex:0 1 auto}
+#propertyHead{display:flex;align-items:center;gap:5px;min-height:29px;flex:0 0 auto}#selectedLabel{font-size:14px;font-weight:650;color:#334967;min-width:0;overflow-wrap:anywhere}
+#propertyHead button{font-size:13px;min-height:28px;padding:4px 8px;flex:none}
+#numericSettings,#motorSettings{display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center;flex:none}#numericSettings:empty,#motorSettings:empty{display:none}
 #numericSettings label,#motorSettings label,#motorSettings .motor-group{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:14px;max-width:100%}
 #numericSettings label input[type=number]{width:84px!important}#numericSettings label input,#motorSettings input,#numericSettings select,#motorSettings select{max-width:100%;min-height:34px;padding:5px 7px}
-#notice{height:24px;flex:none;overflow:auto;font-size:13px;color:#334967;padding:1px 3px;line-height:20px}
+#notice{max-height:62px;flex:none;overflow:auto;overflow-wrap:anywhere;font-size:13px;color:#334967;padding:1px 3px;line-height:20px}#notice:empty{display:none}
 #viewbar{position:relative;z-index:3;flex:none;justify-content:space-between}#viewbar button,#viewbar select,#viewbar summary{min-height:34px;padding:5px 8px;font-size:14px}#zoom{width:4.4em}
 #transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,calc(100vw - 24px));display:flex;flex-direction:column;gap:10px}
 .transform-group{display:flex;flex-wrap:wrap;align-items:center;gap:5px}.transform-group+.transform-group{border-top:1px solid #e1e5eb;padding-top:8px}.transform-label{font-size:13px;font-weight:650;flex-basis:100%}
@@ -36,7 +36,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 #helpMenu{position:relative;flex:none;font-size:13px}#helpMenu summary{padding:3px 0;color:#485b72}#helpMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(560px,calc(100vw - 24px));line-height:1.65;z-index:5}
 #simPanel{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:4px;padding:6px 10px;min-height:300px}#simTop{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
 #simDiagDetails{font-size:13px;max-height:25vh;overflow:auto}#simDiagnostic{padding:5px;background:white;white-space:pre-wrap;overflow-wrap:anywhere}#simFrame{flex:1 1 0;min-height:220px;height:0;width:100%;border:0}
-@media(max-width:850px){#properties{height:111px}.brand{font-size:17px}#runActions{margin-left:0}#topbar{gap:5px}#info{height:36px;white-space:normal}}
+@media(max-width:850px){.brand{font-size:17px}#runActions{margin-left:0}#topbar{gap:5px}#info{height:36px;white-space:normal}}
 @media(max-width:640px){
  #editorApp{padding:5px 6px;gap:4px;min-height:330px}
  button,select,input:not([type=range]):not([type=checkbox]),summary.menu-trigger{min-height:36px;padding:5px 7px;font-size:14px}
@@ -44,18 +44,18 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  #fileActions .menu{position:static}#sampleList{left:0;width:min(320px,100%);top:calc(100% + 4px)}.popup{padding:8px}
  #editActions{gap:4px}.segmented button{font-size:14px}.history-actions button{padding:5px 7px;min-width:40px}
  #toolPanel{padding:4px;gap:3px}#tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}#tools button{padding:5px 2px;font-size:14px;min-height:35px;white-space:nowrap}
- #properties{height:151px;padding-top:3px;gap:3px}#propertyHead{min-height:27px}#propertyHead button{min-height:27px}
+ #properties{padding-top:3px;gap:3px}#propertyHead{min-height:27px}#propertyHead button{min-height:27px}
  #numericSettings,#motorSettings{gap:4px 6px}#numericSettings label,#motorSettings label,#motorSettings .motor-group{font-size:13px}#numericSettings label input[type=number]{width:76px!important}
- #numericSettings select,#motorSettings select{font-size:13px}
- #notice{height:38px;font-size:12px;line-height:17px}#viewbar{gap:3px}#viewbar button,#viewbar select,#viewbar summary{font-size:13px;min-height:31px;padding:4px 6px}#viewbar .row{gap:3px}#viewbar #zoom{width:4.1em}
+ #numericSettings select,#motorSettings select{font-size:13px;min-width:0}#motorSettings label{min-width:0}#motorSettings label select{min-width:0;flex:1 1 auto}
+ #notice{max-height:53px;font-size:12px;line-height:17px}#viewbar{gap:3px}#viewbar button,#viewbar select,#viewbar summary{font-size:13px;min-height:31px;padding:4px 6px}#viewbar .row{gap:3px}#viewbar #zoom{width:4.1em}
  #transformMenu{position:static}#transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,100%)}#footer{gap:4px}#info{height:34px;font-size:12px}
  #simPanel{padding:4px 5px}#simTop button{min-height:34px}
 }
-@media(max-width:350px){#tools button{font-size:12px}#properties{height:150px}#numericSettings label input[type=number]{width:69px!important}.brand{font-size:15px}}
+@media(max-width:350px){#tools button{font-size:12px}#propertyHead{gap:3px}#propertyHead button{padding:3px 5px}#numericSettings label input[type=number]{width:69px!important}.brand{font-size:15px}}
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作95</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作96</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -117,14 +117,14 @@ let rotationInput='90';const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv
 function screen(p){return [w/2+(p.x-viewX)*scale,h/2-(p.y-viewY)*scale]}
 function rawWorld(x,y){return {x:viewX+(x-w/2)/scale,y:viewY+(h/2-y)/scale}}
 function world(x,y){const p=rawWorld(x,y);return snap?{x:Math.round(p.x)||0,y:Math.round(p.y)||0}:p}
-function resetView(){viewX=0;viewY=0}
+function resetView(){viewX=0;viewY=0;canvasLayout=null}
 const zoomPresets=[2,4,8,16,24,32],minZoom=zoomPresets[0],maxZoom=zoomPresets.at(-1);
 function syncZoom(){
  const custom=$('zoomCustom'),preset=zoomPresets.includes(scale);
  custom.hidden=preset;custom.value=preset?'':String(scale);custom.textContent=preset?'':String(Number(scale.toFixed(1)));
  $('zoom').value=String(scale);
 }
-function centerOrigin(){if(gesture)return;const o=pivot(D);viewX=o.x;viewY=o.y;draw(true)}
+function centerOrigin(){if(gesture)return;const o=pivot(D);viewX=o.x;viewY=o.y;draw(true);canvasLayout=readCanvasLayout()}
 // Fit the design in the current canvas without moving or rescaling design data.
 function fitView(){
  if(gesture||!D.points.length||w<=32||h<=32)return;
@@ -133,6 +133,7 @@ function fitView(){
  const available=Math.min((w-32)/Math.max(b-a,1e-9),(h-32)/Math.max(d-c,1e-9));
  scale=Math.max(minZoom,Math.min(maxZoom,available));syncZoom();draw(true);
  if(available<minZoom)$('notice').textContent='現在の最小表示倍率では全体が収まりません。';else if($('notice').textContent==='現在の最小表示倍率では全体が収まりません。')$('notice').textContent='';
+ canvasLayout=readCanvasLayout();
 }
 function hit(x,y){return [...D.points].reverse().find(p=>{let [a,b]=screen(p);return Math.hypot(x-a,y-b)<=9})}function hitBar(x,y){return [...D.bars].reverse().find(b=>{let [a,c]=screen(point(b.a)),[d,e]=screen(point(b.b)),u=d-a,v=e-c,t=Math.max(0,Math.min(1,((x-a)*u+(y-c)*v)/(u*u+v*v||1)));return Math.hypot(x-a-t*u,y-c-t*v)<7})}function hasBar(a,b){return D.bars.some(v=>v.a===a&&v.b===b||v.a===b&&v.b===a)}
 function role(c){return constraintRole(c,hasBar)}
@@ -589,7 +590,7 @@ function drawConstraintLabels(){
   placed.push([tx,ty]);ctx.strokeText(label,tx,ty);ctx.fillText(label,tx,ty)
  });ctx.restore();
 }
-function draw(viewOnly=false){ctx.clearRect(0,0,w,h);const [gx,gy]=screen({x:0,y:0}),mod=v=>((v%scale)+scale)%scale;for(let x=mod(gx);x<w;x+=scale)line([x,0],[x,h],'#e8ebef',1);for(let y=mod(gy);y<h;y+=scale)line([0,y],[w,y],'#e8ebef',1);if(gy>=0&&gy<=h)line([0,gy],[w,gy],'#c4cbd4',1);if(gx>=0&&gx<=w)line([gx,0],[gx,h],'#c4cbd4',1);const edges=new Map();function edge(a,b){let key=[a,b].sort((x,y)=>x-y).join(':');if(!edges.has(key))edges.set(key,{a,b,selected:false});return edges.get(key)}
+function draw(viewOnly=false){if(!gesture)unlockGesturePanel();ctx.clearRect(0,0,w,h);const [gx,gy]=screen({x:0,y:0}),mod=v=>((v%scale)+scale)%scale;for(let x=mod(gx);x<w;x+=scale)line([x,0],[x,h],'#e8ebef',1);for(let y=mod(gy);y<h;y+=scale)line([0,y],[w,y],'#e8ebef',1);if(gy>=0&&gy<=h)line([0,gy],[w,gy],'#c4cbd4',1);if(gx>=0&&gx<=w)line([gx,0],[gx,h],'#c4cbd4',1);const edges=new Map();function edge(a,b){let key=[a,b].sort((x,y)=>x-y).join(':');if(!edges.has(key))edges.set(key,{a,b,selected:false});return edges.get(key)}
 const selectedPart=sel?.kind==='bar'?bar(sel.id):sel?.kind==='motor'?D.motors.find(v=>v.id===sel.id):sel?.kind==='constraint'?D.constraints.find(v=>v.id===sel.id):null;const relatedPoints=new Set(selectedPart?[selectedPart.a,selectedPart.b,selectedPart.c].filter(v=>v!==undefined):[]);
 for(let b of D.bars){let e=edge(b.a,b.b);e.bar=true;e.selected ||= sel?.kind==='bar'&&sel.id===b.id||sel?.kind==='point'&&[b.a,b.b].includes(sel.id)}
 for(let m of D.motors){let e=edge(m.a,m.b);e.motor=true;e.selected ||= sel?.kind==='motor'&&sel.id===m.id||sel?.kind==='point'&&[m.a,m.b].includes(sel.id)}
@@ -629,6 +630,46 @@ function panGesture(g,x,y){
  viewX=g.viewX-(x-g.origin[0])/g.scale;viewY=g.viewY+(y-g.origin[1])/g.scale;
  cv.style.cursor='grabbing';
 }
+// Let the properties fit their contents, without moving the drawing under a held pointer.
+let panelLocked=false,canvasLayout=null;
+function lockGesturePanel(){
+ if(panelLocked)return;
+ const p=$('toolPanel'),height=p.getBoundingClientRect().height;
+ if(height>0){p.style.height=height+'px';p.style.overflow='hidden';panelLocked=true}
+}
+function unlockGesturePanel(){
+ if(!panelLocked)return;
+ const p=$('toolPanel');p.style.height='';p.style.overflow='';panelLocked=false;
+}
+function readCanvasLayout(){
+ const app=$('editorApp'),ar=app.getBoundingClientRect(),r=cv.getBoundingClientRect(),p=$('toolPanel').getBoundingClientRect();
+ if(!cv.clientWidth||!cv.clientHeight)return null;
+ // Relative to the app, so ordinary document scrolling never changes the camera.
+ return {w:cv.clientWidth,h:cv.clientHeight,appW:app.clientWidth,appH:app.clientHeight,panelH:p.height,x:r.left-ar.left+cv.clientWidth/2,y:r.top-ar.top+cv.clientHeight/2};
+}
+function selectedViewAnchor(){
+ const part=sel?.kind==='point'?point(sel.id):sel?.kind==='bar'?bar(sel.id):sel?.kind==='constraint'?D.constraints.find(v=>v.id===sel.id):sel?.kind==='motor'?D.motors.find(v=>v.id===sel.id):null;
+ if(!part)return null;if(sel.kind==='point')return part;
+ const ps=[part.a,part.b,part.c].filter(i=>i!==undefined).map(point).filter(Boolean);
+ return ps.length?{x:ps.reduce((s,p)=>s+p.x,0)/ps.length,y:ps.reduce((s,p)=>s+p.y,0)/ps.length}:null;
+}
+function resizeEditorCanvas(){
+ const next=readCanvasLayout(),old=canvasLayout;canvasLayout=next;
+ if(!next)return; // Do not lose the viewport while simulation hides the editor.
+ if(old&&!gesture&&D.points.length&&next.appW===old.appW&&next.appH===old.appH&&next.w===old.w&&Math.abs(next.panelH-old.panelH)>.01){
+  // A control-panel-only resize should leave points in their existing app position.
+  const anchor=selectedViewAnchor(),oldY=anchor?old.h/2-(anchor.y-viewY)*scale:null;
+  viewX+=(next.x-old.x)/scale;viewY-=(next.y-old.y)/scale;
+  // If an already visible selected part would be covered by the larger panel,
+  // shift only enough to keep that part visible.
+  if(anchor&&oldY>=0&&oldY<=old.h){
+   const y=next.h/2-(anchor.y-viewY)*scale,margin=Math.min(12,next.h/2);
+   const safe=Math.max(margin,Math.min(next.h-margin,y));viewY+=(safe-y)/scale;
+  }
+ }
+ const d=devicePixelRatio||1;w=next.w;h=next.h;cv.width=w*d;cv.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw(true);
+}
+
 // Track touch contacts separately from single-pointer editing. Once a second
 // finger arrives, no remaining finger may edit until all contacts are lifted.
 const touchPoints=new Map();
@@ -669,7 +710,7 @@ function finishTouchContact(e,cancelled){
  if(!cancelled&&g?.touchKind==='pinch'&&g.ids.includes(id)){touchPoints.set(id,xy(e));updatePinch()}
  touchPoints.delete(id);
  if(!g?.touchKind)return;
- if(!touchPoints.size){gesture=null;cv.style.cursor='';return}
+ if(!touchPoints.size){gesture=null;cv.style.cursor='';unlockGesturePanel();return}
  if(g.touchKind==='pinch'&&g.ids.every(i=>touchPoints.has(i)))return;
  if(touchPoints.size>=2)beginPinch();
  else{gesture={touchKind:'blocked',path:[]};cv.style.cursor=''}
@@ -691,6 +732,7 @@ cv.onpointerdown=e=>{
  const blank=!p&&!hitBar(x,y)&&!hitConstraint(x,y)&&!hitMotor(x,y);
  if($('deform').value==='keep'&&p?.type!=='white')p=null;
  if(e.pointerType!=='touch')cv.setPointerCapture(e.pointerId);
+ if(!canvasLayout)canvasLayout=readCanvasLayout();lockGesturePanel();
  gesture={pid:e.pointerId,pointerType:e.pointerType,start:p,origin:[x,y],last:[x,y],before:snapshot(),selBefore:sel,undoLength:undo.length,redoBefore:redo,moved:false,path:p?[p.id]:[],blank,threshold:blank&&e.pointerType==='touch'?8:5,viewX,viewY,scale};
  if(p&&['white','black'].includes(mode)&&$('deform').value!=='keep')gesture.timer=setTimeout(()=>{if(!gesture||gesture.moved||$('deform').value==='keep')return;sel={kind:'point',id:p.id};remove();gesture.deleted=true},650)
 };
@@ -742,7 +784,7 @@ cv.onpointercancel=e=>{
 cv.onlostpointercapture=cv.onpointercancel;
 $('deform').onchange=()=>{cancelGesture();mode=$('deform').value==='keep'?'white':'black';explicitStopper=false;sel=null;draw()};
 for(const [name,value] of [['designMode','free'],['manualMode','keep']])$(name).onclick=()=>{if($('deform').value!==value){$('deform').value=value;$('deform').onchange()}};
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(gesture||b.disabled)return;mode=b.dataset.mode;explicitStopper=mode==='stopper';if(mode==='moveAll')$('transformMenu').open=false;document.querySelectorAll('[data-mode]').forEach(v=>v.classList.toggle('active',v===b));draw()});$('undo').onclick=()=>{if(!gesture)restore(undo,redo)};$('redo').onclick=()=>{if(!gesture)restore(redo,undo)};$('del').onclick=()=>{if(!gesture)remove()};$('back').onclick=()=>{if(!gesture)edit(()=>{let p=point(sel.id);D.points=D.points.filter(v=>v!==p);D.points.unshift(p);let q=hit(...screen(p));sel={kind:'point',id:q.id}})};$('clear').onclick=()=>{if(!gesture&&confirm('全消去しますか？'))edit(()=>{D={version:1,points:[],bars:[],constraints:[],motors:[]};sel=null;resetView()})};$('snap').onclick=()=>{snap=!snap;let b=$('snap');b.textContent='グリッド吸着：'+(snap?'ON':'OFF');b.classList.toggle('active',snap);b.setAttribute('aria-pressed',String(snap));};$('zoom').onchange=()=>{if(gesture){syncZoom();return}const v=Number($('zoom').value);if(Number.isFinite(v)&&v>=minZoom&&v<=maxZoom)scale=v;syncZoom();draw(true)};$('centerOrigin').onclick=centerOrigin;$('fitView').onclick=fitView;$('save').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(D,null,2)],{type:'application/json'}));a.href=u;a.download='robot-design.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!gesture){sel=null;draw()}});new ResizeObserver(()=>{let r=cv.getBoundingClientRect(),d=devicePixelRatio||1;w=cv.clientWidth;h=cv.clientHeight;cv.width=w*d;cv.height=h*d;ctx.setTransform(d,0,0,d,0,0);draw(true)}).observe(cv);document.querySelector('[data-mode=black]').click();
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(gesture||b.disabled)return;mode=b.dataset.mode;explicitStopper=mode==='stopper';if(mode==='moveAll')$('transformMenu').open=false;document.querySelectorAll('[data-mode]').forEach(v=>v.classList.toggle('active',v===b));draw()});$('undo').onclick=()=>{if(!gesture)restore(undo,redo)};$('redo').onclick=()=>{if(!gesture)restore(redo,undo)};$('del').onclick=()=>{if(!gesture)remove()};$('back').onclick=()=>{if(!gesture)edit(()=>{let p=point(sel.id);D.points=D.points.filter(v=>v!==p);D.points.unshift(p);let q=hit(...screen(p));sel={kind:'point',id:q.id}})};$('clear').onclick=()=>{if(!gesture&&confirm('全消去しますか？'))edit(()=>{D={version:1,points:[],bars:[],constraints:[],motors:[]};sel=null;resetView()})};$('snap').onclick=()=>{snap=!snap;let b=$('snap');b.textContent='グリッド吸着：'+(snap?'ON':'OFF');b.classList.toggle('active',snap);b.setAttribute('aria-pressed',String(snap));};$('zoom').onchange=()=>{if(gesture){syncZoom();return}const v=Number($('zoom').value);if(Number.isFinite(v)&&v>=minZoom&&v<=maxZoom)scale=v;syncZoom();draw(true)};$('centerOrigin').onclick=centerOrigin;$('fitView').onclick=fitView;$('save').onclick=()=>{let a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(D,null,2)],{type:'application/json'}));a.href=u;a.download='robot-design.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!gesture){sel=null;draw()}});const editorResizeObserver=new ResizeObserver(resizeEditorCanvas);editorResizeObserver.observe(cv);editorResizeObserver.observe($('toolPanel'));document.querySelector('[data-mode=black]').click();
 
 function sampleDesign(name){
  if(name==='serial')return {"version":1,"points":[{"id":1,"x":10.0,"y":0,"type":"black","stopper":false,"trace":{"enabled":false,"color":"#d62728"}},{"id":2,"x":-10.0,"y":0,"type":"black","stopper":false,"trace":{"enabled":false,"color":"#d62728"}},{"id":3,"x":0.0,"y":-8,"type":"white","stopper":false,"trace":{"enabled":false,"color":"#d62728"}},{"id":4,"x":-10.0,"y":-8,"type":"white","stopper":false,"trace":{"enabled":true,"color":"#d62728"}}],"bars":[{"id":5,"a":1,"b":2},{"id":6,"a":1,"b":3},{"id":7,"a":3,"b":4}],"constraints":[],"motors":[{"id":8,"a":1,"b":3,"rpm":30,"direction":-1,"mount":{"axis":1,"ref":"chassis"}},{"id":9,"a":3,"b":4,"rpm":60,"direction":1,"mount":{"axis":3,"ref":6}}]};
