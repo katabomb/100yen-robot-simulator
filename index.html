@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作94</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作95</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -55,7 +55,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作94</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作95</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -108,7 +108,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
   <div class="row"><label for="zoom" class="compact">表示倍率</label><select id="zoom" aria-label="表示倍率 (px/cm)"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>24</option><option>32</option><option id="zoomCustom" hidden></option></select><button id="fitView">全体表示</button><button id="centerOrigin" title="指定原点（未指定なら座標0,0）を画面中央に表示">原点を中央に</button></div>
  </div>
  <canvas id="cv" aria-label="機構の編集キャンバス"></canvas>
- <footer id="footer"><div id="info"></div><details id="helpMenu"><summary>操作方法</summary><div class="popup"><small>空白ドラッグ：表示位置を移動。2本指：拡大・縮小／表示位置の移動（設計は変更しません）。点：空白クリックで選択解除（未選択なら作成）・ドラッグで移動・長押し削除。棒：点から点へドラッグで作成／解除。グリッド1 cm。水色：A→B→Cの3点だけを一筆でドラッグ、同じ順路で解除。4点以上を通ると作成しません。3点間の棒が1本なら、描く順番に関係なくその棒がガイド、残りの点が滑動点になります。棒がない場合はA–Cがガイド、Bが滑動点。A–BとB–Cに棒がありA–Cに棒がなければ角度固定です。赤：任意の異なる2点間をドラッグで作成／解除（方向不問）。部品クリックで対応するモードを選択、重なりは繰り返しクリックで切替。黄ボタンを明示的に押してから点をクリックするとストッパーを設定／解除。全体移動：任意の点をドラッグ（吸着ONならその点のみを基準に全体を平行移動）。物理演算は別画面で試行できます。</small></div></details></footer>
+ <footer id="footer"><div id="info"></div><details id="helpMenu"><summary>操作方法</summary><div class="popup"><small>空白ドラッグ：表示位置を移動。2本指：拡大・縮小／表示位置の移動（設計は変更しません）。点：空白クリックで選択解除（未選択なら作成）・ドラッグで移動・長押し削除。棒：点から点へドラッグで作成／解除。グリッド1 cm。水色：A→B→Cの3点だけを一筆でドラッグ、水色の表示順路をなぞると解除（逆方向も可）。4点以上を通ると作成しません。3点間の棒が1本なら、描く順番に関係なくその棒がガイド、残りの点が滑動点になります。棒がない場合はA–Cがガイド、Bが滑動点。A–BとB–Cに棒がありA–Cに棒がなければ角度固定です。赤：任意の異なる2点間をドラッグで作成／解除（方向不問）。部品クリックで対応するモードを選択、重なりは繰り返しクリックで切替。黄ボタンを明示的に押してから点をクリックするとストッパーを設定／解除。全体移動：任意の点をドラッグ（吸着ONならその点のみを基準に全体を平行移動）。物理演算は別画面で試行できます。</small></div></details></footer>
 </main>
 <section id="simPanel" hidden><div id="simTop"><button id="simClose">← 編集に戻る</button><details id="simDiagDetails"><summary>起動診断</summary><div id="simDiagnostic" role="status"></div></details></div><iframe id="simFrame" title="物理シミュレーション"></iframe></section>
 <script>
@@ -137,7 +137,9 @@ function fitView(){
 function hit(x,y){return [...D.points].reverse().find(p=>{let [a,b]=screen(p);return Math.hypot(x-a,y-b)<=9})}function hitBar(x,y){return [...D.bars].reverse().find(b=>{let [a,c]=screen(point(b.a)),[d,e]=screen(point(b.b)),u=d-a,v=e-c,t=Math.max(0,Math.min(1,((x-a)*u+(y-c)*v)/(u*u+v*v||1)));return Math.hypot(x-a-t*u,y-c-t*v)<7})}function hasBar(a,b){return D.bars.some(v=>v.a===a&&v.b===b||v.a===b&&v.b===a)}
 function role(c){return constraintRole(c,hasBar)}
 function kind(c){return role(c).kind}
-function segments(c){c=role(c);let a=screen(point(c.a)),b=screen(point(c.b)),d=screen(point(c.c));return [[a,b],[b,d]]}
+// The painted path and hit-test follow the stored stroke, not the mechanical role order.
+function constraintPath(c){return [[c.a,c.b],[c.b,c.c]]}
+function segments(c){return constraintPath(c).map(([a,b])=>[screen(point(a)),screen(point(b))])}
 function dist(x,y,a,b){let u=b[0]-a[0],v=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*u+(y-a[1])*v)/(u*u+v*v||1)));return Math.hypot(x-a[0]-t*u,y-a[1]-t*v)}
 function hitConstraint(x,y){return [...D.constraints].reverse().find(c=>segments(c).some(([a,b])=>dist(x,y,a,b)<9))}
 // A constraint stroke follows the closest point, not the drawing order of all nearby points.
@@ -591,7 +593,7 @@ function draw(viewOnly=false){ctx.clearRect(0,0,w,h);const [gx,gy]=screen({x:0,y
 const selectedPart=sel?.kind==='bar'?bar(sel.id):sel?.kind==='motor'?D.motors.find(v=>v.id===sel.id):sel?.kind==='constraint'?D.constraints.find(v=>v.id===sel.id):null;const relatedPoints=new Set(selectedPart?[selectedPart.a,selectedPart.b,selectedPart.c].filter(v=>v!==undefined):[]);
 for(let b of D.bars){let e=edge(b.a,b.b);e.bar=true;e.selected ||= sel?.kind==='bar'&&sel.id===b.id||sel?.kind==='point'&&[b.a,b.b].includes(sel.id)}
 for(let m of D.motors){let e=edge(m.a,m.b);e.motor=true;e.selected ||= sel?.kind==='motor'&&sel.id===m.id||sel?.kind==='point'&&[m.a,m.b].includes(sel.id)}
-for(const raw of D.constraints){const c=role(raw);for(let [a,b] of [[c.a,c.b],[c.b,c.c]]){let e=edge(a,b);e.cyan=true;e.solid ||= c.kind!=='pending';e.selected ||= sel?.kind==='constraint'&&sel.id===c.id||sel?.kind==='point'&&[c.a,c.b,c.c].includes(sel.id)}}
+for(const c of D.constraints){const solid=kind(c)!=='pending';for(const [a,b] of constraintPath(c)){let e=edge(a,b);e.cyan=true;e.solid ||= solid;e.selected ||= sel?.kind==='constraint'&&sel.id===c.id||sel?.kind==='point'&&[c.a,c.b,c.c].includes(sel.id)}}
 for(let e of edges.values()){let a=screen(point(e.a)),b=screen(point(e.b)),width=e.bar?3:0,layers=[];if(e.bar)layers.push(['#233c70',width,false]);if(e.motor){width=width?width+2:2;layers.push(['#d62728',width,false])}if(e.cyan){width=width?width+2:2;layers.push(['#25b9e6',width,!e.solid])}if(e.selected)layers.push(['#e59b18',width+2,false]);for(let [color,thick,dash] of layers.reverse()){ctx.setLineDash(dash?[5,4]:[]);line(a,b,color,thick)}ctx.setLineDash([])}
 if(sel?.kind==='motor'){let m=D.motors.find(v=>v.id===sel.id),c=m&&motorChoice(D,m);if(c){ctx.setLineDash([6,4]);for(const i of c.bars){let b=bar(i);line(screen(point(b.a)),screen(point(b.b)),'#d62728',2)}if(c.ref==='chassis'){for(const [a,b] of chassisEdges(D))line(screen(point(a)),screen(point(b)),'#d62728',2)}ctx.setLineDash([])}}
 if(gesture&&mode==='constraint'){let pts=gesture.path.map(i=>screen(point(i)));for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i],'#25b9e6',3);if(pts.length)line(pts.at(-1),gesture.last,'#25b9e6',2)}if(gesture?.start&&['bar','motor'].includes(mode) &&gesture.moved)line(screen(gesture.start),gesture.last,'#8799bc',2);for(let p of D.points){let [x,y]=screen(p);ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=p.type==='black'?'#111':'white';ctx.fill();ctx.strokeStyle='#17233b';ctx.lineWidth=1.5;ctx.stroke();if(p.stopper){ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.strokeStyle='#e4b900';ctx.lineWidth=2;ctx.setLineDash([3,2]);ctx.stroke();ctx.setLineDash([])}if(sel?.kind==='point'&&sel.id===p.id||relatedPoints.has(p.id)){ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.strokeStyle='#e59b18';ctx.lineWidth=2;ctx.stroke()}}drawConstraintLabels();if(showDimensions){drawDesignDimensions();}let op=point(D.originId);if(op){let [ox,oy]=screen(op);ctx.setLineDash([]);line([ox-12,oy],[ox+12,oy],'#159447',2);line([ox,oy-12],[ox,oy+12],'#159447',2);ctx.fillStyle='#159447';ctx.font='12px system-ui';ctx.fillText('原点',ox+13,oy-8)}if(viewOnly)return;$('originSet').disabled=sel?.kind!=='point';$('originClear').disabled=!op;let s=sel?.kind==='point'?point(sel.id):sel?.kind==='bar'?bar(sel.id):null;$('info').textContent=`点 ${D.points.length} / 棒 ${D.bars.length} / 水色拘束 ${D.constraints.length} / モーター ${D.motors.length} / ストッパー ${D.points.filter(p=>p.stopper).length}`+(s?(sel.kind==='point'?` ｜点 (${s.x}, ${s.y}) cm${s.stopper?" ｜ストッパーあり":""} ｜同位置 ${D.points.filter(p=>p.x===s.x&&p.y===s.y).length} 点`:` ｜棒：${Math.hypot(point(s.a).x-point(s.b).x,point(s.a).y-point(s.b).y).toFixed(2)} cm`):'');if(sel?.kind==='constraint'){let c=D.constraints.find(v=>v.id===sel.id);if(c)$('info').textContent+=` ｜${kind(c)==='angle'?`角度固定：${angle(c).toFixed(1)}°`:kind(c)==='slider'?'スライダー':'仕様未確定'}`} $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('back').disabled=sel?.kind!=='point';$('del').disabled=!sel;$('selectedLabel').textContent=sel?(sel.kind==='point'?(point(sel.id)?.type==='black'?'黒点':'白点'):sel.kind==='bar'?'棒':sel.kind==='motor'?'モーター':sel.kind==='constraint'?(kind(D.constraints.find(v=>v.id===sel.id))==='angle'?'角度固定':kind(D.constraints.find(v=>v.id===sel.id))==='slider'?'スライダー':'水色拘束（未確定）'):'部品'):'部品を選択すると設定を表示';motorPanel();numericPanel();updateControls()}
