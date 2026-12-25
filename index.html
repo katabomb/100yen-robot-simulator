@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>100均ロボ エディター統合試作100</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作102</title>
 <style>
-:root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff}
+:root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
 button,select,input,summary,.action-link{font:inherit;color:inherit}
 button,select,input:not([type=range]):not([type=checkbox]),summary.menu-trigger{min-height:36px;padding:6px 10px;border:1px solid #aab3c0;border-radius:6px;background:#fff}
-button,summary{cursor:pointer}button:disabled{opacity:.4;cursor:default}button.active,button[aria-pressed=true],summary.active{background:#dce8ff;border-color:var(--blue)}button.primary{background:#245c92;color:white;border-color:#245c92;font-weight:600}
+button,summary{cursor:pointer}button:disabled{opacity:.4;cursor:default}button.active,button[aria-pressed=true],summary.active{background:#dce8ff;border-color:var(--blue)}button.primary,summary.primary{background:#245c92;color:white;border-color:#245c92;font-weight:600}
 button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #176bb3;outline-offset:2px}
-#editorApp{height:100vh;height:100dvh;min-height:420px;overflow-anchor:none;display:flex;flex-direction:column;gap:6px;padding:8px 12px}
+#editorApp{height:100vh;height:100dvh;min-height:420px;overflow-anchor:none;display:flex;flex-direction:column;gap:6px;padding:8px 12px;padding:calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(12px + var(--safe-left))}
 .row{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.spacer{flex:1 1 auto}.compact{font-size:14px}small{color:#596579;line-height:1.45}
 #topbar{flex:none;position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;z-index:4}
 .brand{font-size:19px;font-weight:700;white-space:nowrap;margin:0}.version{font-size:11px;color:#596579;font-weight:400;margin-left:5px}
 #fileActions,#runActions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}#runActions{margin-left:auto}#simMode{max-width:170px}#simOpen{white-space:nowrap}
 details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex;align-items:center;gap:5px;white-space:nowrap}summary.menu-trigger::-webkit-details-marker{display:none}summary.menu-trigger::after{content:"▾";font-size:12px;color:#5d6c80}details[open]>summary.menu-trigger::after{content:"▴"}
 .popup{position:absolute;z-index:10;top:calc(100% + 5px);background:white;border:1px solid var(--line);border-radius:8px;padding:10px;box-shadow:0 5px 18px #18233a24;max-height:min(66vh,460px);overflow:auto}
-#sampleList{left:0;width:max-content;min-width:220px;max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:5px}#sampleList button{text-align:left}
+#sampleList{left:0;width:max-content;min-width:220px;max-width:calc(100vw - 24px - var(--safe-left) - var(--safe-right));display:flex;flex-direction:column;gap:5px}#sampleList button{text-align:left}
 #jsonPanel,#sharePanel{left:0;width:min(720px,100%)}#jsonPanel textarea,#sharePanel textarea{width:100%;font:13px monospace;resize:vertical;margin:5px 0}#jsonFile{max-width:100%;font-size:14px}#shareStatus,#fileStatus{overflow-wrap:anywhere;font-size:13px;line-height:1.4}
 #editActions{flex:none;justify-content:space-between}.segmented{display:flex;gap:0}.segmented button{border-radius:0;margin:0;white-space:nowrap}.segmented button:first-child{border-radius:6px 0 0 6px}.segmented button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
 #toolPanel{flex:none;border:1px solid var(--line);border-radius:8px;background:white;padding:6px;display:flex;flex-direction:column;gap:5px}#tools{flex:none}
@@ -28,19 +28,19 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 #numericSettings .reference-control{display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:14px;white-space:nowrap}#numericSettings .reference-choices button{min-height:34px;padding:4px 9px;font-size:14px}#numericSettings label input[type=number]{width:84px!important}#numericSettings label input,#motorSettings input,#numericSettings select,#motorSettings select{max-width:100%;min-height:34px;padding:5px 7px}
 #notice{max-height:62px;flex:none;overflow:auto;overflow-wrap:anywhere;font-size:13px;color:#334967;padding:1px 3px;line-height:20px}#notice:empty{display:none}
 #viewbar{position:relative;z-index:3;flex:none;justify-content:space-between}#viewbar button,#viewbar select,#viewbar summary{min-height:34px;padding:5px 8px;font-size:14px}#zoom{width:4.4em}
-#transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,calc(100vw - 24px));display:flex;flex-direction:column;gap:10px}
+#transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,calc(100vw - 24px - var(--safe-left) - var(--safe-right)));display:flex;flex-direction:column;gap:10px}
 .transform-group{display:flex;flex-wrap:wrap;align-items:center;gap:5px}.transform-group+.transform-group{border-top:1px solid #e1e5eb;padding-top:8px}.transform-label{font-size:13px;font-weight:650;flex-basis:100%}
 #resizePct,#rotateDeg{width:90px}#resizeRange{width:min(130px,38vw)}#clear{color:#9d2626}
 #cv{flex:1 1 0;min-height:180px;height:0;width:100%;background:white;border:1px solid #abb4c2;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:block}
 #footer{flex:none;min-width:0;display:flex;gap:8px;align-items:flex-start}#info{flex:1 1 auto;height:24px;overflow:auto;white-space:nowrap;font-size:13px;padding:3px 1px}
-#helpMenu{position:relative;flex:none;font-size:13px}#helpMenu summary{padding:3px 0;color:#485b72}#helpMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(560px,calc(100vw - 24px));line-height:1.65;z-index:5}
-#costMenu{position:relative;flex:none;font-size:13px}#costMenu summary{padding:3px 0;color:#245c92;font-weight:650;white-space:nowrap}#costMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(450px,calc(100vw - 24px));line-height:1.5;font-size:13px;z-index:6}
+#helpMenu{position:relative;flex:none;font-size:13px}#helpMenu summary{padding:3px 0;color:#485b72}#helpMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(560px,calc(100vw - 24px - var(--safe-left) - var(--safe-right)));line-height:1.65;z-index:5}
+#costMenu{position:relative;flex:none;font-size:16px}#costMenu summary.menu-trigger::after{content:"▴";color:white}#costMenu[open] summary.menu-trigger::after{content:"▾"}#costMenu .popup{top:auto;bottom:calc(100% + 4px);right:0;width:min(450px,calc(100vw - 24px - var(--safe-left) - var(--safe-right)));line-height:1.5;font-size:13px;z-index:6}
 #costMenu h2{font-size:16px;margin:0 0 8px}#costMenu h3{font-size:14px;margin:10px 0 3px}#costMenu p{margin:5px 0}#costMenu dl{margin:0}#costMenu dt{font-weight:650}#costMenu dd{margin:0 0 6px;overflow-wrap:anywhere}#costMenu .cost-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}#costMenu .cost-row strong{white-space:nowrap}#costMenu .cost-sum{border-top:1px solid var(--line);padding-top:6px;font-size:15px}#costMenu a{color:#176bb3;text-underline-offset:2px}#costPending{color:#895c16}
-#simPanel{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:4px;padding:6px 10px;min-height:300px}#simTop{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+#simPanel{height:100vh;height:100dvh;display:flex;flex-direction:column;gap:4px;padding:6px 10px;padding:calc(6px + var(--safe-top)) calc(10px + var(--safe-right)) calc(6px + var(--safe-bottom)) calc(10px + var(--safe-left));min-height:300px}#simTop{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
 #simDiagDetails{font-size:13px;max-height:25vh;overflow:auto}#simDiagnostic{padding:5px;background:white;white-space:pre-wrap;overflow-wrap:anywhere}#simFrame{flex:1 1 0;min-height:220px;height:0;width:100%;border:0}
 @media(max-width:850px){.brand{font-size:17px}#runActions{margin-left:0}#topbar{gap:5px}#info{height:36px;white-space:normal}}
 @media(max-width:640px){
- #editorApp{padding:5px 6px;gap:4px;min-height:330px}
+ #editorApp{gap:4px;min-height:330px}
  button,select,input:not([type=range]):not([type=checkbox]),summary.menu-trigger{min-height:36px;padding:5px 7px;font-size:14px}
  #topbar{gap:4px}.brand{flex-basis:100%;font-size:17px;line-height:22px}#fileActions{flex:1 1 auto}#runActions{flex:1 1 auto;justify-content:flex-end}#runActions select{max-width:116px}#simOpen{font-size:14px}
  #fileActions .menu{position:static}#sampleList{left:0;width:min(320px,100%);top:calc(100% + 4px)}.popup{padding:8px}
@@ -51,14 +51,18 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  #numericSettings select,#motorSettings select{font-size:13px;min-width:0}#motorSettings label{min-width:0}#motorSettings label select{min-width:0;flex:1 1 auto}
  #notice{max-height:53px;font-size:12px;line-height:17px}#viewbar{gap:3px}#viewbar button,#viewbar select,#viewbar summary{font-size:13px;min-height:31px;padding:4px 6px}#viewbar .row{gap:3px}#viewbar #zoom{width:4.1em}
  #transformMenu{position:static}#transformTrigger{min-width:102px;justify-content:space-between}#transformPanel{right:0;width:min(420px,100%)}#footer{gap:4px}#info{height:34px;font-size:12px}
- #simPanel{padding:4px 5px}#simTop button{min-height:34px}
+ #simTop button{min-height:34px}
 }
-@media(max-width:640px){#footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}#info{grid-column:1/-1}#costMenu{justify-self:start}#helpMenu{justify-self:end}#costMenu .popup{left:0;right:auto;width:min(450px,calc(100vw - 12px))}}
+/* Extra breathing room even if the browser reports zero safe-area insets. */
+@media(max-width:640px),(hover:none) and (pointer:coarse){
+ #editorApp,#simPanel{padding:16px 8px 18px;padding:calc(16px + var(--safe-top)) calc(8px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(8px + var(--safe-left))}
+}
+@media(max-width:640px){#footer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}#info{grid-column:1/-1}#costMenu{justify-self:start}#helpMenu{justify-self:end}#costMenu .popup{left:0;right:auto;width:min(450px,calc(100vw - 16px - var(--safe-left) - var(--safe-right)))}}
 @media(max-width:350px){#tools button{font-size:12px}#propertyHead{gap:3px}#propertyHead button{padding:3px 5px}#numericSettings label input[type=number]{width:69px!important}.brand{font-size:15px}}
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作100</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作102</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -111,7 +115,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
   <div class="row"><label for="zoom" class="compact">表示倍率</label><select id="zoom" aria-label="表示倍率 (px/cm)"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>24</option><option>32</option><option id="zoomCustom" hidden></option></select><button id="fitView">全体表示</button><button id="centerOrigin" title="指定原点（未指定なら座標0,0）を画面中央に表示">原点を中央に</button></div>
  </div>
  <canvas id="cv" aria-label="機構の編集キャンバス"></canvas>
- <footer id="footer"><div id="info"></div><details id="costMenu"><summary id="costTotal">概算材料費：0円</summary><div class="popup" id="costPanel">
+ <footer id="footer"><div id="info"></div><details id="costMenu"><summary id="costTotal" class="menu-trigger primary" aria-controls="costPanel">概算材料費：0円</summary><div class="popup" id="costPanel">
  <h2>概算材料費（税抜）</h2>
  <dl>
   <dt class="cost-row">棒材・接着剤 <strong id="costBarYen">0円</strong></dt>
