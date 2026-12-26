@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作126</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作127</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作126</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作127</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -169,7 +169,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  <p><b>黄ストッパー：</b>ボタンを押して点を選ぶと設定・解除。部品を押すと設定を表示。重なった部品は選択した工具を優先し、繰り返し押すと順に切替。</p>
  <h3>調整する</h3>
  <p><b>設計変更：</b>数値はEnter／次へ／欄外タップで確定、Escで取消。寸法変更は自動基準が基本。A・B・Cの基準ボタンで指定も可能。相対角度は「角度回転」で実行。スマホでは数値入力中の最初のキャンバスタップは入力確定のみ。</p>
- <p><b>手動駆動：</b>寸法を保ったまま白点をドラッグ。<b>表示：</b>空白ドラッグで視点移動、2本指で拡大・縮小と視点移動。全体表示で機構を収めます。グリッドは1 cm。<b>全体移動：</b>点をドラッグして機構自体を平行移動（吸着ONならその点を基準）。</p>
+ <p><b>手動駆動：</b>寸法を保ったまま白点をドラッグ。<b>表示：</b>PCは空白のマウスドラッグで視点移動。スマートフォン・タッチ操作は2本指で視点移動、指を広げたり縮めたりして拡大・縮小。1本指の空白ドラッグは何も変更しません。全体表示で機構を収めます。グリッドは1 cm。<b>全体移動：</b>点をドラッグして機構自体を平行移動（吸着ONならその点を基準）。</p>
  <h3>保存・共有</h3>
  <p>「保存・読込」で現在の設計をファイル保存・JSONコピー・設計URLコピーできます。別の設計を取り込むときは読込欄にファイルを選ぶかJSONを貼り付けます。同じタブの再読み込みでは、保存可能なブラウザーで直前の確定済み機構を復元します（Undo履歴は復元しません）。タブを閉じる前や作品を残すときはファイル保存してください。シミュレーション画面の「共有」で紹介文とURLを共有。GIF生成後は対応端末でGIF付き共有、非対応の場合はGIF保存と文章＋URLコピーを利用できます。</p></div></details></footer>
 </main>
@@ -1024,7 +1024,7 @@ function beginPinch(){
    D=g.before;sel=g.selBefore;
    // A still-held long press may already have deleted a point. Two fingers
    // take priority, so roll back that deletion and its history as well.
-   if(g.deleted){undo.length=g.undoLength;redo=g.redoBefore}
+   if(g.deleted){undo.length=g.undoLength;redo=g.redoBefore;rememberTabDraft()}
   }
  }
  const ids=[...touchPoints.keys()].slice(0,2);
@@ -1061,7 +1061,11 @@ cv.onpointerdown=e=>{
  if(e.cancelable)e.preventDefault();
  // Confirm any active numerical field before starting a canvas gesture. A touch
  // that dismisses the software keyboard must not create or move a point.
- if(activeNumber&&dismissNumberForCanvas()&&e.pointerType==='touch')return;
+ if(activeNumber&&dismissNumberForCanvas()&&e.pointerType==='touch'){
+  touchPoints.set(e.pointerId,xy(e));cv.setPointerCapture(e.pointerId);
+  if(!gesture)gesture={touchKind:'blocked',path:[]};
+  return;
+ }
  if(e.pointerType==='touch'){
   if(gesture&&!gesture.touchKind&&gesture.pointerType!=='touch')return;
   touchPoints.set(e.pointerId,xy(e));cv.setPointerCapture(e.pointerId);
@@ -1069,7 +1073,7 @@ cv.onpointerdown=e=>{
   if(gesture)return;
  }else if(gesture||touchPoints.size)return;
  let [x,y]=xy(e),p=mode==='constraint'?nearestConstraintPoint(x,y):hit(x,y);
- // A truly empty start is reserved for camera dragging in every mode.
+ // A truly empty start: mouse/pen may drag the camera; touch requires two fingers.
  // A black point in manual mode is still a part, not empty space.
  const blank=!p&&!hitBar(x,y)&&!hitConstraint(x,y)&&!hitMotor(x,y);
  if($('deform').value==='keep'&&p?.type!=='white')p=null;
@@ -1085,7 +1089,7 @@ cv.onpointermove=e=>{
  if(!g||g.pid!==e.pointerId||g.deleted)return;
  g.last=xy(e);
  if(beyondDragThreshold(g,...g.last)){g.moved=true;clearTimeout(g.timer)}
- if(g.blank){if(g.moved){panGesture(g,...g.last);draw(true)}return}
+ if(g.blank){if(g.moved&&g.pointerType!=='touch'){panGesture(g,...g.last);draw(true)}return}
  if(mode==='constraint'&&g.moved)collectConstraintSegment(g,...g.last);
  if(g.moved&&g.start&&mode==='moveAll')moveAllGesture(g);
  if(g.moved&&g.start&&['white','black'].includes(mode)){
@@ -1102,7 +1106,9 @@ cv.onpointerup=e=>{
  clearTimeout(g.timer);
  let [x,y]=xy(e);
  if(!g.deleted&&g.blank&&(g.moved||beyondDragThreshold(g,x,y))){
-  panGesture(g,x,y);gesture=null;lastPick=null;cv.style.cursor='';draw(true);return;
+  // A touch drag on empty space is not a tap and cannot pan with one finger.
+  if(g.pointerType!=='touch')panGesture(g,x,y);
+  gesture=null;lastPick=null;cv.style.cursor='';draw(true);return;
  }
  // Catch a fast gesture whose last movement was only reported in pointerup.
  if(!g.deleted&&!g.moved&&beyondDragThreshold(g,x,y))cv.onpointermove(e);
