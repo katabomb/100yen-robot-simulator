@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作123</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作124</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作123</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作124</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -181,7 +181,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 <script>
 'use strict';
 let exportTicket=0;
-let rotationInput='90',lastPick=null,fileReadSerial=0,fileReadBusy=false;const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');let D={version:1,points:[],bars:[],constraints:[],motors:[]},seq=0,mode='black',sel=null,undo=[],redo=[],gesture=null,scale=8,w=0,h=0,snap=true,viewX=0,viewY=0;const clone=x=>JSON.parse(JSON.stringify(x)),id=()=>{if(seq<Number.MAX_SAFE_INTEGER)return ++seq;const used=designIds(D);let n=1;while(used.has(n))n++;return n},point=i=>D.points.find(p=>p.id===i),bar=i=>D.bars.find(b=>b.id===i),snapshot=()=>clone(D);function commit(before,forceDraft=false){const changed=JSON.stringify(before)!==JSON.stringify(D);if(changed){undo.push(before);redo=[];lastPick=null;resetExportView();}if(changed||forceDraft)rememberTabDraft();draw()}function edit(fn){let before=snapshot();fn();commit(before)}function restore(stack,other){if(!stack.length)return;other.push(snapshot());D=stack.pop();sel=null;lastPick=null;resetExportView();rememberTabDraft();draw()}function remove(){if(!sel)return;edit(()=>{if(sel.kind==='point'){let i=sel.id;D.points=D.points.filter(p=>p.id!==i);if(D.originId===i)delete D.originId;let removed=D.bars.filter(b=>b.a===i||b.b===i).map(b=>b.id);D.bars=D.bars.filter(b=>!removed.includes(b.id));D.constraints=D.constraints.filter(c=>![c.a,c.b,c.c].includes(i));D.motors=D.motors.filter(m=>m.a!==i&&m.b!==i)}else if(sel.kind==='motor'){D.motors=D.motors.filter(m=>m.id!==sel.id)}else if(sel.kind==='constraint'){D.constraints=D.constraints.filter(c=>c.id!==sel.id)}else{D.bars=D.bars.filter(b=>b.id!==sel.id)}sel=null})}// Camera center in world centimeters. Display state only; not included in D or Undo.
+let rotationInput='90',lastPick=null,fileReadSerial=0,fileReadBusy=false;const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');let D={version:1,points:[],bars:[],constraints:[],motors:[]},seq=0,mode='black',sel=null,undo=[],redo=[],gesture=null,scale=8,w=0,h=0,snap=true,viewX=0,viewY=0;const clone=x=>JSON.parse(JSON.stringify(x)),id=()=>{if(seq<Number.MAX_SAFE_INTEGER)return ++seq;const used=designIds(D);let n=1;while(used.has(n))n++;return n},point=i=>D.points.find(p=>p.id===i),bar=i=>D.bars.find(b=>b.id===i),snapshot=()=>clone(D);function commit(before,forceDraft=false){const changed=JSON.stringify(before)!==JSON.stringify(D);if(changed){undo.push(before);redo=[];lastPick=null;resetExportView();}if(changed||forceDraft)rememberTabDraft();draw()}function edit(fn){let before=snapshot();fn();commit(before)}function restore(stack,other){if(!stack.length)return;const wasVisible=!D.points.length||D.points.some(pointInView);other.push(snapshot());D=stack.pop();sel=null;lastPick=null;resetExportView();rememberTabDraft();draw();if(wasVisible&&D.points.length&&!D.points.some(pointInView)&&!frameLoadedDesign())notice(fitLimitMessage,'warning')}function remove(){if(!sel)return;edit(()=>{if(sel.kind==='point'){let i=sel.id;D.points=D.points.filter(p=>p.id!==i);if(D.originId===i)delete D.originId;let removed=D.bars.filter(b=>b.a===i||b.b===i).map(b=>b.id);D.bars=D.bars.filter(b=>!removed.includes(b.id));D.constraints=D.constraints.filter(c=>![c.a,c.b,c.c].includes(i));D.motors=D.motors.filter(m=>m.a!==i&&m.b!==i)}else if(sel.kind==='motor'){D.motors=D.motors.filter(m=>m.id!==sel.id)}else if(sel.kind==='constraint'){D.constraints=D.constraints.filter(c=>c.id!==sel.id)}else{D.bars=D.bars.filter(b=>b.id!==sel.id)}sel=null})}// Camera center in world centimeters. Display state only; not included in D or Undo.
 // Severity is chosen at the event source, not inferred from message wording.
 function setMessage(id,message,severity='info'){const e=$(id);e.dataset.severity=severity;e.textContent=message}
 function notice(message,severity='info'){setMessage('notice',message,severity)}
@@ -220,6 +220,24 @@ function fitView(){
  scale=Math.max(minZoom,Math.min(maxZoom,available));syncZoom();draw(true);
  if(available<minZoom)notice('現在の最小表示倍率では全体が収まりません。','warning');else if($('notice').textContent==='現在の最小表示倍率では全体が収まりません。')notice('');
  canvasLayout=readCanvasLayout();
+}
+function pointInView(p){const [x,y]=screen(p);return x>=0&&x<=w&&y>=0&&y<=h}
+// Loading an independent design starts a new view, not a new coordinate system.
+const fitLimitMessage='現在の最小表示倍率では全体が収まりません。';
+function frameLoadedDesign(autoZoom=false){
+ if(gesture||!D.points.length)return true;
+ // Measure after the properties/notice have been updated, including on narrow screens.
+ canvasLayout=null;resizeEditorCanvas();
+ if(w<=32||h<=32)return true;
+ let a=Infinity,b=-Infinity,c=Infinity,d=-Infinity;
+ for(const p of D.points){a=Math.min(a,p.x);b=Math.max(b,p.x);c=Math.min(c,p.y);d=Math.max(d,p.y)}
+ const available=Math.min((w-32)/Math.max(b-a,1e-9),(h-32)/Math.max(d-c,1e-9));
+ const chosen=autoZoom?([...zoomPresets].reverse().find(v=>v<=available)||minZoom):Math.min(scale,available);
+ scale=Math.max(minZoom,Math.min(maxZoom,chosen));
+ const fitsOrigin=Math.max(Math.abs(a),Math.abs(b))*scale<=(w-32)/2&&Math.max(Math.abs(c),Math.abs(d))*scale<=(h-32)/2;
+ viewX=fitsOrigin?0:a/2+b/2;viewY=fitsOrigin?0:c/2+d/2;
+ lastPick=null;syncZoom();draw(true);canvasLayout=readCanvasLayout();
+ return available>=minZoom;
 }
 function hit(x,y){return [...D.points].reverse().find(p=>{let [a,b]=screen(p);return Math.hypot(x-a,y-b)<=9})}function hitBar(x,y){return [...D.bars].reverse().find(b=>{let [a,c]=screen(point(b.a)),[d,e]=screen(point(b.b)),u=d-a,v=e-c,t=Math.max(0,Math.min(1,((x-a)*u+(y-c)*v)/(u*u+v*v||1)));return Math.hypot(x-a-t*u,y-c-t*v)<7})}function hasBar(a,b){return D.bars.some(v=>v.a===a&&v.b===b||v.a===b&&v.b===a)}
 function role(c){return constraintRole(c,hasBar)}
@@ -1126,7 +1144,7 @@ function sampleDesign(name){
  if(name==='singleArm')return parseDesign("{\n  \"version\": 1,\n  \"points\": [\n    {\n      \"id\": 1,\n      \"type\": \"black\",\n      \"x\": 0,\n      \"y\": 0,\n      \"stopper\": false,\n      \"trace\": {\n        \"enabled\": false,\n        \"color\": \"#d62728\"\n      }\n    },\n    {\n      \"id\": 2,\n      \"type\": \"white\",\n      \"x\": 0,\n      \"y\": 17,\n      \"stopper\": false,\n      \"trace\": {\n        \"enabled\": true,\n        \"color\": \"#d62728\"\n      }\n    },\n    {\n      \"id\": 5,\n      \"type\": \"black\",\n      \"x\": 41,\n      \"y\": 0,\n      \"stopper\": false,\n      \"trace\": {\n        \"enabled\": true,\n        \"color\": \"#1674d1\"\n      }\n    }\n  ],\n  \"bars\": [\n    {\n      \"id\": 4,\n      \"a\": 1,\n      \"b\": 2\n    }\n  ],\n  \"constraints\": [],\n  \"motors\": [\n    {\n      \"id\": 3,\n      \"a\": 1,\n      \"b\": 2,\n      \"rpm\": 60,\n      \"direction\": -1\n    }\n  ]\n}");
  throw new Error('不明なサンプルです');
 }
-function loadSample(name){if(gesture||$('deform').value==='keep')return;if(D.points.length&&!confirm('現在の設計をサンプルに置き換えますか？（Undoで戻せます）'))return;const before=snapshot();D=normalizeRPM(sampleDesign(name));seq=Math.max(seq,maxDesignId(D));sel=null;resetView();const maxX=Math.max(...D.points.map(p=>Math.abs(p.x))),maxY=Math.max(...D.points.map(p=>Math.abs(p.y)));scale=[32,24,16,8,4,2].find(v=>maxX*v<w/2-15&&maxY*v<h/2-15)||2;syncZoom();commit(before);$('sampleMenu').open=false;}
+function loadSample(name){if(gesture||$('deform').value==='keep')return;if(D.points.length&&!confirm('現在の設計をサンプルに置き換えますか？（Undoで戻せます）'))return;const before=snapshot();D=normalizeRPM(sampleDesign(name));seq=Math.max(seq,maxDesignId(D));sel=null;resetView();commit(before);$('sampleMenu').open=false;notice('');if(!frameLoadedDesign(true))notice(fitLimitMessage,'warning');}
 $('walkSample').onclick=()=>loadSample('walk');$('brushSample').onclick=()=>loadSample('brush');$('quadrupedSample').onclick=()=>loadSample('quadruped');$('strandbeestSample').onclick=()=>loadSample('strandbeest');$('strandbeestCustomSample').onclick=()=>loadSample('strandbeestCustom');$('twinSample').onclick=()=>loadSample('twin');$('serialSample').onclick=()=>loadSample('serial');
 $('crankRockerSample').onclick=()=>loadSample('crankRocker');$('sliderCrankSample').onclick=()=>loadSample('sliderCrank');$('strandbeestLegSample').onclick=()=>loadSample('strandbeestLeg');$('quadrupedLegSample').onclick=()=>loadSample('quadrupedLeg');$('crankRockerTripodSample').onclick=()=>loadSample('crankRockerTripod');$('singleArmSample').onclick=()=>loadSample('singleArm');
 
@@ -1171,7 +1189,8 @@ function importJSON(merge){
   if(merge){const r=mergeDesign(D,src,seq),u=unifyBlack(r.design);D=u.design;seq=r.seq}
   else{D=src;resetView();seq=Math.max(seq,maxDesignId(D))}
   sel=null;$('jsonText').value='';commit(before);closePopup('json');
-  const r=readNotice(merge?'機構を追加しました。':'JSONを読み込みました。',D,adjusted);fileNotice(r.text,r.severity)
+  const r=readNotice(merge?'機構を追加しました。':'JSONを読み込みました。',D,adjusted);fileNotice(r.text,r.severity);
+  if((!merge||!before.points.length)&&!frameLoadedDesign())fileNotice(r.text+' '+fitLimitMessage,'warning')
  }catch(e){fileNotice('読み込み失敗：'+e.message,'error')}
 }
 function resetExportView(){
@@ -1362,8 +1381,8 @@ async function loadShare(){
   }
   if(D.points.length&&!confirm('共有された機構を読み込みますか？')){rememberTabDraft();return}
   const adjusted=rpmNotice(src);normalizeRPM(src);const old=snapshot();D=src;seq=Math.max(seq,maxDesignId(D));sel=null;resetView();
-  const cw=cv.clientWidth,ch=cv.clientHeight;scale=[32,24,16,8,4,2].find(v=>D.points.every(p=>Math.abs(p.x)*v<cw/2-15&&Math.abs(p.y)*v<ch/2-15))||2;syncZoom();
-  commit(old,true);const r=readNotice('共有URLから機構を読み込みました。',D,adjusted);notice(r.text,r.severity)
+  commit(old,true);const r=readNotice('共有URLから機構を読み込みました。',D,adjusted);notice(r.text,r.severity);
+  if(!frameLoadedDesign(true))notice(r.text+' '+fitLimitMessage,'warning')
  }catch(e){if(ticket===shareLoadSerial&&hash===location.hash){if(!gesture&&D.points.length)rememberTabDraft();notice('共有URLの読み込み失敗：'+e.message,'error')}}
 }
 // Only an explicit reload of the same address in this tab is eligible.
