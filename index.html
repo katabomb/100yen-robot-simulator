@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作118</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作119</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作118</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作119</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -231,7 +231,7 @@ function pendingConstraintReason(c){
  if(ac&&(ab||bc))return '2本の棒がAまたはCで接続されています。角度固定なら共通点をBにして水色拘束を作り直してください。スライダーなら棒を1本だけ残してください。';
  return '3点の棒の接続を確認してください。';
 }
-function finishMotor(g,x,y){let q=hit(x,y);if(!g.start||!q||q.id===g.start.id)return;let [a,b]=[g.start.id,q.id].sort((a,b)=>a-b);let old=D.motors.find(m=>m.a===a&&m.b===b);if(old){D.motors=D.motors.filter(m=>m!==old);sel=null;return}let m={id:id(),a,b,rpm:60,direction:1};D.motors.push(m);sel={kind:'motor',id:m.id}}
+function finishMotor(g,x,y){let q=hit(x,y);if(!g.start||!q||q.id===g.start.id)return;let [a,b]=[g.start.id,q.id].sort((a,b)=>a-b);let old=D.motors.find(m=>m.a===a&&m.b===b);if(old){D.motors=D.motors.filter(m=>m!==old);sel=null;return}let m={id:id(),a,b,rpm:60,direction:-1};D.motors.push(m);sel={kind:'motor',id:m.id}}
 function hitMotor(x,y){return [...D.motors].reverse().find(m=>dist(x,y,screen(point(m.a)),screen(point(m.b)))<9)}
 // Single shared interpretation of all water-blue constraints. Stored stroke order is never rewritten.
 function constraintRole(c,has){
