@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作119</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作120</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作119</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作120</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -163,7 +163,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  <p><b>設計変更：</b>数値はEnter／次へ／欄外タップで確定、Escで取消。寸法変更は自動基準が基本。A・B・Cの基準ボタンで指定も可能。相対角度は「角度回転」で実行。スマホでは数値入力中の最初のキャンバスタップは入力確定のみ。</p>
  <p><b>手動駆動：</b>寸法を保ったまま白点をドラッグ。<b>表示：</b>空白ドラッグで視点移動、2本指で拡大・縮小と視点移動。全体表示で機構を収めます。グリッドは1 cm。<b>全体移動：</b>点をドラッグして機構自体を平行移動（吸着ONならその点を基準）。</p>
  <h3>保存・共有</h3>
- <p>「保存・読込」で編集可能なJSONを保存・読み込み、設計URLをコピーできます。シミュレーション画面の「共有」で紹介文とURLを共有。GIF生成後は対応端末でGIF付き共有、非対応の場合はGIF保存と文章＋URLコピーを利用できます。</p></div></details></footer>
+ <p>「保存・読込」で編集可能なJSONを保存・読み込み、設計URLをコピーできます。同じタブの再読み込みでは、保存可能なブラウザーで直前の確定済み機構を復元します（Undo履歴は復元しません）。タブを閉じる前や作品を残すときはファイル保存してください。シミュレーション画面の「共有」で紹介文とURLを共有。GIF生成後は対応端末でGIF付き共有、非対応の場合はGIF保存と文章＋URLコピーを利用できます。</p></div></details></footer>
 </main>
 <section id="simPanel" hidden><div id="simTop"><div class="row"><button id="simClose">← 編集に戻る</button><button id="shareToggle" class="primary" aria-expanded="false" aria-controls="sharePanel" disabled>共有</button></div><div id="sharePanel" class="popup" hidden>
  <div class="row"><button id="shareNative" class="primary" hidden>共有</button><button id="shareMessageCopy">文章＋URLコピー</button><button id="shareCopy">URLコピー</button><a id="shareGifDownload" class="action-link" download="100yen-robot.gif" hidden>GIF保存</a></div>
@@ -172,10 +172,25 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </div><details id="simDiagDetails"><summary>起動診断</summary><div id="simDiagnostic" role="status"></div><div id="simDiagnosticAlert" role="status"></div></details></div><iframe id="simFrame" title="物理シミュレーション"></iframe></section>
 <script>
 'use strict';
-let rotationInput='90',lastPick=null,fileReadSerial=0,fileReadBusy=false;const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');let D={version:1,points:[],bars:[],constraints:[],motors:[]},seq=0,mode='black',sel=null,undo=[],redo=[],gesture=null,scale=8,w=0,h=0,snap=true,viewX=0,viewY=0;const clone=x=>JSON.parse(JSON.stringify(x)),id=()=>{if(seq<Number.MAX_SAFE_INTEGER)return ++seq;const used=designIds(D);let n=1;while(used.has(n))n++;return n},point=i=>D.points.find(p=>p.id===i),bar=i=>D.bars.find(b=>b.id===i),snapshot=()=>clone(D);function commit(before){if(JSON.stringify(before)!==JSON.stringify(D)){undo.push(before);redo=[];lastPick=null;}draw()}function edit(fn){let before=snapshot();fn();commit(before)}function restore(stack,other){if(!stack.length)return;other.push(snapshot());D=stack.pop();sel=null;lastPick=null;draw()}function remove(){if(!sel)return;edit(()=>{if(sel.kind==='point'){let i=sel.id;D.points=D.points.filter(p=>p.id!==i);if(D.originId===i)delete D.originId;let removed=D.bars.filter(b=>b.a===i||b.b===i).map(b=>b.id);D.bars=D.bars.filter(b=>!removed.includes(b.id));D.constraints=D.constraints.filter(c=>![c.a,c.b,c.c].includes(i));D.motors=D.motors.filter(m=>m.a!==i&&m.b!==i)}else if(sel.kind==='motor'){D.motors=D.motors.filter(m=>m.id!==sel.id)}else if(sel.kind==='constraint'){D.constraints=D.constraints.filter(c=>c.id!==sel.id)}else{D.bars=D.bars.filter(b=>b.id!==sel.id)}sel=null})}// Camera center in world centimeters. Display state only; not included in D or Undo.
+let rotationInput='90',lastPick=null,fileReadSerial=0,fileReadBusy=false;const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');let D={version:1,points:[],bars:[],constraints:[],motors:[]},seq=0,mode='black',sel=null,undo=[],redo=[],gesture=null,scale=8,w=0,h=0,snap=true,viewX=0,viewY=0;const clone=x=>JSON.parse(JSON.stringify(x)),id=()=>{if(seq<Number.MAX_SAFE_INTEGER)return ++seq;const used=designIds(D);let n=1;while(used.has(n))n++;return n},point=i=>D.points.find(p=>p.id===i),bar=i=>D.bars.find(b=>b.id===i),snapshot=()=>clone(D);function commit(before,forceDraft=false){const changed=JSON.stringify(before)!==JSON.stringify(D);if(changed){undo.push(before);redo=[];lastPick=null;}if(changed||forceDraft)rememberTabDraft();draw()}function edit(fn){let before=snapshot();fn();commit(before)}function restore(stack,other){if(!stack.length)return;other.push(snapshot());D=stack.pop();sel=null;lastPick=null;rememberTabDraft();draw()}function remove(){if(!sel)return;edit(()=>{if(sel.kind==='point'){let i=sel.id;D.points=D.points.filter(p=>p.id!==i);if(D.originId===i)delete D.originId;let removed=D.bars.filter(b=>b.a===i||b.b===i).map(b=>b.id);D.bars=D.bars.filter(b=>!removed.includes(b.id));D.constraints=D.constraints.filter(c=>![c.a,c.b,c.c].includes(i));D.motors=D.motors.filter(m=>m.a!==i&&m.b!==i)}else if(sel.kind==='motor'){D.motors=D.motors.filter(m=>m.id!==sel.id)}else if(sel.kind==='constraint'){D.constraints=D.constraints.filter(c=>c.id!==sel.id)}else{D.bars=D.bars.filter(b=>b.id!==sel.id)}sel=null})}// Camera center in world centimeters. Display state only; not included in D or Undo.
 // Severity is chosen at the event source, not inferred from message wording.
 function setMessage(id,message,severity='info'){const e=$(id);e.dataset.severity=severity;e.textContent=message}
 function notice(message,severity='info'){setMessage('notice',message,severity)}
+const tabDraftKey='100yen-robot-editor:recovery:v1';
+let draftStorageWarned=false;
+function tabDraftScope(){return (location.pathname||'')+(location.search||'')+location.hash}
+function discardTabDraft(){try{window.sessionStorage?.removeItem(tabDraftKey)}catch(e){}}
+function rememberTabDraft(){
+ try{
+  const storage=window.sessionStorage;if(!storage)return;
+  storage.setItem(tabDraftKey,JSON.stringify({scope:tabDraftScope(),design:D}));
+  draftStorageWarned=false;
+ }catch(e){
+  // A failed overwrite must not leave a knowingly stale draft to be restored.
+  discardTabDraft();
+  if(!draftStorageWarned&&location.protocol!=='file:'){draftStorageWarned=true;notice('一時保存できません。必要な機構はファイル保存してください。','warning')}
+ }
+}
 function screen(p){return [w/2+(p.x-viewX)*scale,h/2-(p.y-viewY)*scale]}
 function rawWorld(x,y){return {x:viewX+(x-w/2)/scale,y:viewY+(h/2-y)/scale}}
 function world(x,y){const p=rawWorld(x,y);return snap?{x:Math.round(p.x)||0,y:Math.round(p.y)||0}:p}
@@ -1272,8 +1287,40 @@ $('draftShareCopy').onclick=async()=>{
 };
 shareButtonState();
 let shareLoadSerial=0;
-async function loadShare(){const hash=location.hash,ticket=++shareLoadSerial;if(!hash.startsWith('#robot='))return;try{const before=JSON.stringify(D),src=await decodeShare(hash.slice(7));if(ticket!==shareLoadSerial||hash!==location.hash)return;if(JSON.stringify(D)!==before||gesture){notice('編集中のため共有設計の読み込みを中止しました。','warning');return}if(D.points.length&&!confirm('共有された機構を読み込みますか？'))return;const adjusted=rpmNotice(src);normalizeRPM(src);const old=snapshot();D=src;seq=Math.max(seq,maxDesignId(D));sel=null;resetView();const cw=cv.clientWidth,ch=cv.clientHeight;scale=[32,24,16,8,4,2].find(v=>D.points.every(p=>Math.abs(p.x)*v<cw/2-15&&Math.abs(p.y)*v<ch/2-15))||2;syncZoom();commit(old);const r=readNotice('共有URLから機構を読み込みました。',D,adjusted);notice(r.text,r.severity)}catch(e){if(ticket===shareLoadSerial&&hash===location.hash)notice('共有URLの読み込み失敗：'+e.message,'error')}}
-window.addEventListener('hashchange',loadShare);loadShare();
+async function loadShare(){
+ const hash=location.hash,ticket=++shareLoadSerial;
+ if(!hash.startsWith('#robot=')){if(!gesture)rememberTabDraft();return}
+ try{
+  const before=JSON.stringify(D),src=await decodeShare(hash.slice(7));
+  if(ticket!==shareLoadSerial||hash!==location.hash)return;
+  if(JSON.stringify(D)!==before||gesture){
+   if(!gesture)rememberTabDraft();
+   notice('編集中のため共有設計の読み込みを中止しました。','warning');return
+  }
+  if(D.points.length&&!confirm('共有された機構を読み込みますか？')){rememberTabDraft();return}
+  const adjusted=rpmNotice(src);normalizeRPM(src);const old=snapshot();D=src;seq=Math.max(seq,maxDesignId(D));sel=null;resetView();
+  const cw=cv.clientWidth,ch=cv.clientHeight;scale=[32,24,16,8,4,2].find(v=>D.points.every(p=>Math.abs(p.x)*v<cw/2-15&&Math.abs(p.y)*v<ch/2-15))||2;syncZoom();
+  commit(old,true);const r=readNotice('共有URLから機構を読み込みました。',D,adjusted);notice(r.text,r.severity)
+ }catch(e){if(ticket===shareLoadSerial&&hash===location.hash){if(!gesture&&D.points.length)rememberTabDraft();notice('共有URLの読み込み失敗：'+e.message,'error')}}
+}
+// Only an explicit reload of the same address in this tab is eligible.
+// A fresh URL navigation (including a shared URL) must never pick up an old draft.
+function restoreTabDraft(){
+ try{
+  if(performance.getEntriesByType?.('navigation')?.[0]?.type!=='reload')return false;
+  const raw=window.sessionStorage?.getItem(tabDraftKey);if(!raw)return false;
+  const saved=JSON.parse(raw);if(saved.scope!==tabDraftScope())return false;
+  const next=parseDesign(JSON.stringify(saved.design));
+  const adjusted=rpmNotice(next);D=normalizeRPM(next);seq=maxDesignId(D);sel=null;resetView();
+  resizeEditorCanvas();draw();fitView();
+  if(D.points.length){
+   const r=readNotice('再読み込み前の機構を復元しました。',D,adjusted);notice(r.text,r.severity)
+  }
+  return true;
+ }catch(e){return false}
+}
+async function startEditor(){if(restoreTabDraft())return;discardTabDraft();return loadShare()}
+window.addEventListener('hashchange',loadShare);const editorStartup=startEditor();
 
 // Secondary panels are mutually exclusive and close when the user returns to editing.
 function closePopup(name){
