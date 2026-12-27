@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作134</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作135</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作134</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作135</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -1296,7 +1296,7 @@ function b64url(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fro
 async function encodeShare(d){const raw=new TextEncoder().encode(JSON.stringify(d));if(raw.length>2000000)throw Error('設計データが大きすぎます');const zip=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());return '1.'+b64url(zip)}
 async function decodeShare(s){if(!/^1\.[A-Za-z0-9_-]+$/.test(s)||s.length>2000000)throw Error('共有データ形式が不正です');const bytes=Uint8Array.from(atob(s.slice(2).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();let chunks=[],n=0;try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>2000000)throw Error('展開サイズ上限を超えました');chunks.push(value)}}finally{await reader.cancel()}return parseDesign(await new Blob(chunks).text())}
 async function makeShare(d=snapshot()){const u=new URL('https://katabomb.github.io/100yen-robot-simulator/');u.hash='robot='+await encodeShare(d);return u.href}
-function makeShareCaption(d){const c=materialCost(d);return '#100均ロボシミュレーター でロボットを作りました！\n'+(Number.isFinite(c.totalYen)?'概算材料費：'+materialNumber(Math.round(c.totalYen),0)+'円（税抜）\n':'')+'リンクから動かしたり改造したりできます。\n#100均ロボ #リンク機構'}
+function makeShareCaption(d){const c=materialCost(d);return '#100均ロボシミュレーター でロボットを作りました！\n'+(Number.isFinite(c.totalYen)?'概算材料費：'+materialNumber(Math.round(c.totalYen),0)+'円（税抜）\n':'')+'リンクから動かしたり改造したりできます。\n開発：@katabomb2\n#100均ロボ #リンク機構'}
 function shareMessageText(){return generatedShareCaption+'\n'+$('shareText').value}
 function fileSharePayload(){
  if(simGifBusy||!simGifFile||typeof navigator.share!=='function'||typeof navigator.canShare!=='function')return null;
