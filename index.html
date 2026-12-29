@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作138</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作139</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作138</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作139</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -239,7 +239,10 @@ function frameLoadedDesign(autoZoom=false){
  lastPick=null;syncZoom();draw(true);canvasLayout=readCanvasLayout();
  return available>=minZoom;
 }
-function hit(x,y){return [...D.points].reverse().find(p=>{let [a,b]=screen(p);return Math.hypot(x-a,y-b)<=9})}function hitBar(x,y){return [...D.bars].reverse().find(b=>{let [a,c]=screen(point(b.a)),[d,e]=screen(point(b.b)),u=d-a,v=e-c,t=Math.max(0,Math.min(1,((x-a)*u+(y-c)*v)/(u*u+v*v||1)));return Math.hypot(x-a-t*u,y-c-t*v)<7})}function hasBar(a,b){return D.bars.some(v=>v.a===a&&v.b===b||v.a===b&&v.b===a)}
+// Hit-test in CSS pixels; touch-only bias extends one pixel farther below the visible joint.
+function pointHitDistance(p,x,y,touch=false){const [a,b]=screen(p);return Math.hypot(x-a,y-b-(touch?1:0))}
+function pointHitRadius(touch){return touch?12:9}
+function hit(x,y,touch=false){return touch?nearestConstraintPoint(x,y,true,mode):[...D.points].reverse().find(p=>pointHitDistance(p,x,y)<=pointHitRadius(false))}function hitBar(x,y){return [...D.bars].reverse().find(b=>{let [a,c]=screen(point(b.a)),[d,e]=screen(point(b.b)),u=d-a,v=e-c,t=Math.max(0,Math.min(1,((x-a)*u+(y-c)*v)/(u*u+v*v||1)));return Math.hypot(x-a-t*u,y-c-t*v)<7})}function hasBar(a,b){return D.bars.some(v=>v.a===a&&v.b===b||v.a===b&&v.b===a)}
 function role(c){return constraintRole(c,hasBar)}
 function kind(c){return role(c).kind}
 // The painted path and hit-test follow the stored stroke, not the mechanical role order.
@@ -248,12 +251,12 @@ function segments(c){return constraintPath(c).map(([a,b])=>[screen(point(a)),scr
 function dist(x,y,a,b){let u=b[0]-a[0],v=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*u+(y-a[1])*v)/(u*u+v*v||1)));return Math.hypot(x-a[0]-t*u,y-a[1]-t*v)}
 function hitConstraint(x,y){return [...D.constraints].reverse().find(c=>segments(c).some(([a,b])=>dist(x,y,a,b)<9))}
 // A constraint stroke follows the closest point, not the drawing order of all nearby points.
-function nearestConstraintPoint(x,y){
- let best=null,limit=81;
- for(let i=D.points.length-1;i>=0;i--){const p=D.points[i],[px,py]=screen(p),d=(px-x)**2+(py-y)**2;if(d<=81&&(!best||d<limit)){best=p;limit=d}}
+function nearestConstraintPoint(x,y,touch=false,preferredType=null){
+ const radius=pointHitRadius(touch);let best=null,limit=radius;
+ for(let i=D.points.length-1;i>=0;i--){const p=D.points[i],d=pointHitDistance(p,x,y,touch);if(d<=radius&&(!best||d<limit||(d===limit&&p.type===preferredType&&best.type!==preferredType))){best=p;limit=d}}
  return best;
 }
-function collect(g,x,y){let p=nearestConstraintPoint(x,y);if(p&&!g.path.includes(p.id))g.path.push(p.id)}
+function collect(g,x,y){let p=nearestConstraintPoint(x,y,g.pointerType==='touch');if(p&&!g.path.includes(p.id))g.path.push(p.id)}
 function collectConstraintSegment(g,x,y){
  const prev=g.prev||g.origin,dx=x-prev[0],dy=y-prev[1],n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/1.5));
  for(let i=1;i<=n;i++)collect(g,prev[0]+dx*i/n,prev[1]+dy*i/n);
@@ -273,7 +276,7 @@ function pendingConstraintReason(c){
  if(ac&&(ab||bc))return '2本の棒がAまたはCで接続されています。角度固定なら共通点をBにして水色拘束を作り直してください。スライダーなら棒を1本だけ残してください。';
  return '3点の棒の接続を確認してください。';
 }
-function finishMotor(g,x,y){let q=hit(x,y);if(!g.start||!q||q.id===g.start.id)return;let [a,b]=[g.start.id,q.id].sort((a,b)=>a-b);let old=D.motors.find(m=>m.a===a&&m.b===b);if(old){D.motors=D.motors.filter(m=>m!==old);sel=null;return}let m={id:id(),a,b,rpm:60,direction:-1};D.motors.push(m);sel={kind:'motor',id:m.id}}
+function finishMotor(g,x,y){let q=hit(x,y,g.pointerType==='touch');if(!g.start||!q||q.id===g.start.id)return;let [a,b]=[g.start.id,q.id].sort((a,b)=>a-b);let old=D.motors.find(m=>m.a===a&&m.b===b);if(old){D.motors=D.motors.filter(m=>m!==old);sel=null;return}let m={id:id(),a,b,rpm:60,direction:-1};D.motors.push(m);sel={kind:'motor',id:m.id}}
 function hitMotor(x,y){return [...D.motors].reverse().find(m=>dist(x,y,screen(point(m.a)),screen(point(m.b)))<9)}
 // Single shared interpretation of all water-blue constraints. Stored stroke order is never rewritten.
 function constraintRole(c,has){
@@ -848,10 +851,10 @@ function setPointCoordinate(id,key,v){if($('deform').value==='free'){edit(()=>po
 function straighten(c){let before=snapshot(),next=solveSliderStraightening(before,c,true)||solveSliderStraightening(before,c,false);if(!next){notice('他の寸法・黒点の位置を維持した直線化の解を求められませんでした。変更していません。','warning');return}D=next;notice('');commit(before)}
 
 let explicitStopper=false;
-function autoSelect(x,y){
+function autoSelect(x,y,touch=false){
  // Keep a stable candidate order for cycling, including overlapping joints and lines.
  const choices=[];
- for(const p of [...D.points].reverse())if(Math.hypot(...screen(p).map((v,i)=>v-[x,y][i]))<=9){
+ for(const p of [...D.points].reverse())if(pointHitDistance(p,x,y,touch)<=pointHitRadius(touch)){
   choices.push({kind:'point',id:p.id,mode:p.type});
   if(p.stopper)choices.push({kind:'point',id:p.id,mode:'stopper'});
  }
@@ -865,7 +868,13 @@ function autoSelect(x,y){
  // Measure the repeat in design space converted to screen pixels, so the
  // properties panel resizing the canvas doesn't interrupt cycling.
  const repeat=lastPick&&lastPick.key===key&&lastPick.index===i&&i>=0&&Math.hypot(pos.x-lastPick.x,pos.y-lastPick.y)*scale<=8;
- const j=repeat?(i+1)%choices.length:Math.max(0,choices.findIndex(q=>q.mode===mode));
+ let first=Math.max(0,choices.findIndex(q=>q.mode===mode));
+ // Keep cycling order stable and explicitly chosen line tools prioritized.
+ // An initial touch on a joint, however, must pick the nearest joint, not the last drawn.
+ if(touch&&choices[first].kind==='point'&&choices[first].mode!=='stopper'){
+  const p=hit(x,y,true);if(p)first=choices.findIndex(q=>q.kind==='point'&&q.id===p.id&&q.mode===p.type);
+ }
+ const j=repeat?(i+1)%choices.length:first;
  const q=choices[j];sel={kind:q.kind,id:q.id};mode=q.mode;explicitStopper=false;
  lastPick={key,index:j,x:pos.x,y:pos.y};return true;
 }
@@ -1088,7 +1097,7 @@ cv.onpointerdown=e=>{
   if(touchPoints.size>=2){if(gesture?.touchKind!=='pinch')beginPinch();return}
   if(gesture)return;
  }else if(gesture||touchPoints.size)return;
- let [x,y]=xy(e),p=mode==='constraint'?nearestConstraintPoint(x,y):hit(x,y);
+ let [x,y]=xy(e),touch=e.pointerType==='touch',p=mode==='constraint'?nearestConstraintPoint(x,y,touch):hit(x,y,touch);
  // A truly empty start: mouse/pen may drag the camera; touch requires two fingers.
  // A black point in manual mode is still a part, not empty space.
  const blank=!p&&!hitBar(x,y)&&!hitConstraint(x,y)&&!hitMotor(x,y);
@@ -1129,7 +1138,7 @@ cv.onpointerup=e=>{
  // Catch a fast gesture whose last movement was only reported in pointerup.
  if(!g.deleted&&!g.moved&&beyondDragThreshold(g,x,y))cv.onpointermove(e);
  gesture=null;cv.style.cursor='';if(g.deleted){lastPick=null;draw();return}
- if(!g.moved&&$('deform').value==='free'&&mode!=='moveAll'&&!(mode==='stopper'&&explicitStopper&&g.start)&&autoSelect(x,y)){commit(g.before);return}lastPick=null;if(!g.moved&&!g.start&&sel&&$('deform').value==='free'&&mode!=='moveAll'){sel=null;commit(g.before);return}if(mode==='moveAll'){if(g.moved&&g.start){g.last=[x,y];moveAllGesture(g)}else if(!g.moved)select('point',g.start)}else if(mode==='stopper'){if(explicitStopper&&!g.moved&&g.start){g.start.stopper=!g.start.stopper;sel={kind:'point',id:g.start.id}}}else if(mode==='constraint'){if(g.moved){collectConstraintSegment(g,x,y);finishConstraint(g)}else select('constraint',hitConstraint(x,y))}else if(mode==='motor'){if(g.moved)finishMotor(g,x,y);else select('motor',hitMotor(x,y))}else if(mode==='bar'){if(g.moved&&g.start){let q=hit(x,y);if(q&&q.id!==g.start.id){let b=D.bars.find(b=>[b.a,b.b].includes(q.id)&&[b.a,b.b].includes(g.start.id));if(b){D.bars=D.bars.filter(v=>v!==b);sel=null}else{b={id:id(),a:g.start.id,b:q.id};D.bars.push(b);sel={kind:'bar',id:b.id}}}}else if(!g.moved)select('bar',hitBar(x,y))}else if(!g.moved){if(g.start)select('point',g.start);else if(sel){sel=null}else if($('deform').value!=='keep'){let p={id:id(),type:mode,...world(x,y),stopper:false,trace:{enabled:false,color:'#d62728'}};D.points.push(p);sel={kind:'point',id:p.id}}}commit(g.before);if(g.constraintNotice)notice(g.constraintNotice,'warning')
+ if(!g.moved&&$('deform').value==='free'&&mode!=='moveAll'&&!(mode==='stopper'&&explicitStopper&&g.start)&&autoSelect(x,y,g.pointerType==='touch')){commit(g.before);return}lastPick=null;if(!g.moved&&!g.start&&sel&&$('deform').value==='free'&&mode!=='moveAll'){sel=null;commit(g.before);return}if(mode==='moveAll'){if(g.moved&&g.start){g.last=[x,y];moveAllGesture(g)}else if(!g.moved)select('point',g.start)}else if(mode==='stopper'){if(explicitStopper&&!g.moved&&g.start){g.start.stopper=!g.start.stopper;sel={kind:'point',id:g.start.id}}}else if(mode==='constraint'){if(g.moved){collectConstraintSegment(g,x,y);finishConstraint(g)}else select('constraint',hitConstraint(x,y))}else if(mode==='motor'){if(g.moved)finishMotor(g,x,y);else select('motor',hitMotor(x,y))}else if(mode==='bar'){if(g.moved&&g.start){let q=hit(x,y,g.pointerType==='touch');if(q&&q.id!==g.start.id){let b=D.bars.find(b=>[b.a,b.b].includes(q.id)&&[b.a,b.b].includes(g.start.id));if(b){D.bars=D.bars.filter(v=>v!==b);sel=null}else{b={id:id(),a:g.start.id,b:q.id};D.bars.push(b);sel={kind:'bar',id:b.id}}}}else if(!g.moved)select('bar',hitBar(x,y))}else if(!g.moved){if(g.start)select('point',g.start);else if(sel){sel=null}else if($('deform').value!=='keep'){let p={id:id(),type:mode,...world(x,y),stopper:false,trace:{enabled:false,color:'#d62728'}};D.points.push(p);sel={kind:'point',id:p.id}}}commit(g.before);if(g.constraintNotice)notice(g.constraintNotice,'warning')
 };
 function cancelGesture(){
  lastPick=null;const g=gesture;if(!g)return;
