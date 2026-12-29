@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作139</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作140</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作139</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作140</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -171,7 +171,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  <p><b>設計変更：</b>数値はEnter／次へ／欄外タップで確定、Escで取消。寸法変更は自動基準が基本。A・B・Cの基準ボタンで指定も可能。相対角度は「角度回転」で実行。スマホでは数値入力中の最初のキャンバスタップは入力確定のみ。</p>
  <p><b>手動駆動：</b>寸法を保ったまま白点をドラッグ。<b>表示：</b>PCは空白のマウスドラッグで視点移動。スマートフォン・タッチ操作は2本指で視点移動、指を広げたり縮めたりして拡大・縮小。1本指の空白ドラッグは何も変更しません。全体表示で機構を収めます。グリッドは1 cm、5 cmごとに濃い補助線。原点のX・Y軸はさらに濃く表示。<b>全体移動：</b>点をドラッグして機構自体を平行移動（吸着ONならその点を基準）。</p>
  <h3>保存・共有</h3>
- <p>「保存・読込」で現在の設計をファイル保存・JSONコピー・設計URLコピーできます。別の設計を取り込むときは読込欄にファイルを選ぶかJSONを貼り付けます。同じタブの再読み込みでは、保存可能なブラウザーで直前の確定済み機構を復元します（Undo履歴は復元しません）。タブを閉じる前や作品を残すときはファイル保存してください。シミュレーション画面の「共有」で紹介文とURLを共有。GIF生成後は対応端末でGIF付き共有、非対応の場合はGIF保存と文章＋URLコピーを利用できます。GIF生成後の共有URLを開くと、共有時の条件で自動試走が始まります。「編集に戻る」で自由に改造できます。設計URLは従来どおり編集画面から始まります。</p></div></details></footer>
+ <p>「保存・読込」で現在の設計をファイル保存・JSONコピー・設計URLコピーできます。別の設計を取り込むときは読込欄にファイルを選ぶかJSONを貼り付けます。同じタブの再読み込みでは、保存可能なブラウザーで直前の確定済み機構を復元します（Undo履歴は復元しません）。タブを閉じる前や作品を残すときはファイル保存してください。シミュレーション画面の「共有」で紹介文とURLを共有。GIF生成後は対応端末でGIF付き共有、非対応の場合はGIF保存と文章＋URLコピーを利用できます。GIF生成後の共有URLを開くと、共有時の条件で自動試走が始まります。「編集に戻る」で自由に改造できます。設計URLは従来どおり編集画面から始まります。別の共有URLを開いたとき、未編集ならそのまま切り替え、編集内容がある場合は確認します。</p></div></details></footer>
 </main>
 <section id="simPanel" hidden><div id="simTop"><div class="row"><button id="simClose">← 編集に戻る</button><button id="shareToggle" class="primary" aria-expanded="false" aria-controls="sharePanel" disabled>共有</button></div><div id="sharePanel" class="popup" hidden>
  <div class="row"><button id="shareNative" class="primary" hidden>共有</button><button id="shareMessageCopy">文章＋URLコピー</button><button id="shareCopy">URLコピー</button><a id="shareGifDownload" class="action-link" download="100yen-robot.gif" hidden>GIF保存</a></div>
@@ -188,11 +188,14 @@ function notice(message,severity='info'){setMessage('notice',message,severity)}
 const tabDraftKey='100yen-robot-editor:recovery:v1';
 let draftStorageWarned=false;
 function tabDraftScope(){return (location.pathname||'')+(location.search||'')+location.hash}
+// An incoming link is not active until its data has actually loaded.
+let activeDraftScope=(location.pathname||'')+(location.search||''),cleanDraftJSON=JSON.stringify(D);
+function draftIsEdited(){return cleanDraftJSON!==JSON.stringify(D)}
 function discardTabDraft(){try{window.sessionStorage?.removeItem(tabDraftKey)}catch(e){}}
 function rememberTabDraft(){
  try{
   const storage=window.sessionStorage;if(!storage)return;
-  storage.setItem(tabDraftKey,JSON.stringify({scope:tabDraftScope(),design:D}));
+  storage.setItem(tabDraftKey,JSON.stringify({scope:activeDraftScope,design:D,edited:draftIsEdited()}));
   draftStorageWarned=false;
  }catch(e){
   // A failed overwrite must not leave a knowingly stale draft to be restored.
@@ -1298,9 +1301,9 @@ window.addEventListener('message',e=>{
 });
 function openSimulation(autoStart=false){
  if(gesture||simData)return;
- let before=snapshot(),added=0;
+ let before=snapshot(),added=0,wasClean=!draftIsEdited();
  for(const m of D.motors)if(!D.bars.some(b=>b.a===m.a&&b.b===m.b||b.a===m.b&&b.b===m.a)){D.bars.push({id:id(),a:m.a,b:m.b});added++}
- if(added){commit(before);notice(`紺棒 ${added} 本を自動追加（Undo可）`,'warning')}
+ if(added){if(wasClean)cleanDraftJSON=JSON.stringify(D);commit(before);notice(`紺棒 ${added} 本を自動追加（Undo可）`,'warning')}
  if(!D.bars.length){showSimIssue('棒がありません。黒点・白点を置き、紺棒で2点をつないでください。');return}
  const pending=D.constraints.find(c=>kind(c)==='pending');
  if(pending){showSimIssue('未確定の水色拘束：'+pendingConstraintReason(pending),{kind:'constraint',id:pending.id});return}
@@ -1407,31 +1410,78 @@ $('draftShareCopy').onclick=async()=>{
  finally{draftShareBusy=false;$('draftShareCopy').disabled=false}
 };
 shareButtonState();
-let shareLoadSerial=0;
+let shareLoadSerial=0,observedShareScope=null,cancelSharePrompt=null,shareGestureWaiting=false,activeShareInitialized=false;
+// Use a page-level dialog: Safari may suppress window.confirm during an app/tab handoff.
+function askReplaceShare(){
+ return new Promise(resolve=>{
+  const dialog=document.createElement('dialog');
+  dialog.setAttribute('aria-label','共有ロボットの読み込み');
+  dialog.style.cssText='max-width:min(420px,calc(100% - 32px));border:1px solid #aab3c0;border-radius:12px;padding:18px;color:#18233a;background:white';
+  dialog.innerHTML='<p style="margin:0 0 14px">現在の作品に編集内容があります。共有ロボットに切り替えますか？（Undoで戻せます）</p><div class="row" style="justify-content:flex-end"><button type="button" data-keep autofocus>現在の作品を続ける</button><button type="button" class="primary" data-load>共有ロボットを開く</button></div>';
+  let done=false;
+  function finish(ok){if(done)return;done=true;cancelSharePrompt=null;if(dialog.open)dialog.close();dialog.remove();resolve(ok)}
+  cancelSharePrompt=()=>finish(false);
+  dialog.querySelector('[data-keep]').onclick=()=>finish(false);
+  dialog.querySelector('[data-load]').onclick=()=>finish(true);
+  dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false)});
+  document.body.appendChild(dialog);
+  try{dialog.showModal()}catch(e){finish(false)}
+ });
+}
+function keepCurrentShare(scope){
+ // A declined/failed load must not relabel the previous design under the incoming URL.
+ if(scope!==tabDraftScope())return;
+ if(scope!==activeDraftScope){
+  try{history.replaceState(history.state,'',activeDraftScope)}catch(e){}
+ }
+ observedShareScope=tabDraftScope();
+ if(!gesture)rememberTabDraft();
+}
 async function loadShare(){
+ const scope=tabDraftScope();
+ if(scope===observedShareScope)return;
+ // Even a deferred navigation invalidates a pending decode/prompt for the previous URL.
+ // Clear the observed scope so a return to that URL before releasing the pointer retries it.
+ if(document.visibilityState==='hidden'||gesture){
+  if(cancelSharePrompt)cancelSharePrompt();
+  ++shareLoadSerial;observedShareScope=null;shareGestureWaiting=!!gesture;return
+ }
+ shareGestureWaiting=false;
+ if(cancelSharePrompt)cancelSharePrompt();
  const hash=location.hash,ticket=++shareLoadSerial;
- if(!hash.startsWith('#robot=')){if(!gesture)rememberTabDraft();return}
+ observedShareScope=scope;
+ if(activeShareInitialized&&scope===activeDraftScope)return;
+ const current=()=>ticket===shareLoadSerial&&scope===tabDraftScope();
+ if(!hash.startsWith('#robot=')){activeDraftScope=scope;activeShareInitialized=true;rememberTabDraft();return}
  try{
   const [token,...params]=hash.slice(7).split('&');
   const runs=params.filter(p=>p.startsWith('run='));
   const requested=runs.length===1?runs[0].slice(4):null;
   const watchMode=simModes.includes(requested)?requested:null;
-  const before=JSON.stringify(D),src=await decodeShare(token);
-  if(ticket!==shareLoadSerial||hash!==location.hash)return;
-  if(JSON.stringify(D)!==before||gesture){
-   if(!gesture)rememberTabDraft();
-   notice('編集中のため共有設計の読み込みを中止しました。','warning');return
+  const src=await decodeShare(token);
+  if(!current())return;
+  if(document.visibilityState==='hidden'||gesture){
+   observedShareScope=null;shareGestureWaiting=!!gesture;return
   }
-  if(D.points.length&&!confirm('共有された機構を読み込みますか？')){rememberTabDraft();return}
+  const adjusted=rpmNotice(src);normalizeRPM(src);
+  // Watching a shared robot does not count as editing it.
+  if(D.points.length&&draftIsEdited()&&JSON.stringify(D)!==JSON.stringify(src)){
+   const ok=await askReplaceShare();
+   if(!current())return;
+   if(!ok){keepCurrentShare(scope);return}
+  }
+  if(gesture){observedShareScope=null;shareGestureWaiting=true;return}
   if(simData)closeSimulation();
-  const adjusted=rpmNotice(src);normalizeRPM(src);const old=snapshot();D=src;seq=Math.max(seq,maxDesignId(D));sel=null;resetView();
+  const old=snapshot();D=src;seq=Math.max(seq,maxDesignId(D));sel=null;resetView();
+  activeDraftScope=scope;activeShareInitialized=true;cleanDraftJSON=JSON.stringify(D);
   commit(old,true);const r=readNotice('共有URLから機構を読み込みました。',D,adjusted);notice(r.text,r.severity);
   if(!frameLoadedDesign(true))notice(r.text+' '+fitLimitMessage,'warning');
   if(watchMode){preferredSimMode=watchMode;openSimulation(true)}
- }catch(e){if(ticket===shareLoadSerial&&hash===location.hash){if(!gesture&&D.points.length)rememberTabDraft();notice('共有URLの読み込み失敗：'+e.message,'error')}}
+  // Auto-added motor bars during openSimulation are normalization, not manual edits.
+  cleanDraftJSON=JSON.stringify(D);rememberTabDraft();
+ }catch(e){if(current()){keepCurrentShare(scope);notice('共有URLの読み込み失敗：'+e.message,'error')}}
 }
 // Only an explicit reload of the same address in this tab is eligible.
-// A fresh URL navigation (including a shared URL) must never pick up an old draft.
 function restoreTabDraft(){
  try{
   if(performance.getEntriesByType?.('navigation')?.[0]?.type!=='reload')return false;
@@ -1439,6 +1489,9 @@ function restoreTabDraft(){
   const saved=JSON.parse(raw);if(saved.scope!==tabDraftScope())return false;
   const next=parseDesign(JSON.stringify(saved.design));
   const adjusted=rpmNotice(next);D=normalizeRPM(next);seq=maxDesignId(D);sel=null;resetView();
+  activeDraftScope=tabDraftScope();activeShareInitialized=true;observedShareScope=activeDraftScope;
+  // Older drafts lack the edited flag. Preserve them conservatively.
+  cleanDraftJSON=saved.edited===false||(!D.points.length&&saved.edited!==true)?JSON.stringify(D):null;
   resizeEditorCanvas();draw();fitView();
   if(D.points.length){
    const r=readNotice('再読み込み前の機構を復元しました。',D,adjusted);notice(r.text,r.severity)
@@ -1447,7 +1500,13 @@ function restoreTabDraft(){
  }catch(e){return false}
 }
 async function startEditor(){if(restoreTabDraft())return;discardTabDraft();return loadShare()}
-window.addEventListener('hashchange',loadShare);const editorStartup=startEditor();
+window.addEventListener('hashchange',loadShare);
+window.addEventListener('popstate',loadShare);
+window.addEventListener('pageshow',loadShare);
+window.addEventListener('focus',loadShare);
+document.addEventListener('visibilitychange',loadShare);
+for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,()=>{if(shareGestureWaiting)setTimeout(loadShare,0)});
+const editorStartup=startEditor();
 
 // Secondary panels are mutually exclusive and close when the user returns to editing.
 function closePopup(name){
