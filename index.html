@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作143</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作144</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作143</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作144</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -164,7 +164,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  <p>すでに機構がある場合は、保存してから全体変換 → 全消去で新規作成できます。</p>
  <h3>部品を作る・選ぶ</h3>
  <p><b>黒点・白点：</b>空白を押すと点を置きます（選択中はまず解除）。工具ボタンを押し直すとすぐ次の点を置けます。点をドラッグして移動、長押しで削除。黒点同士は胴体として一体になります。</p>
- <p><b>紺棒・赤モーター：</b>2点をドラッグして作成。同じ2点をなぞると解除（方向不問）。</p>
+ <p><b>紺棒・赤モーター：</b>2点をドラッグして作成。同じ2点をなぞると解除（方向不問）。新しいモーターの回転数は初期値60rpmから，この画面で最後に変更した回転数を引き継ぎます。</p>
  <p><b>水色拘束：</b>3点だけを順に一筆でなぞります。棒が1本ならその棒がガイド、残る1点が滑動点。棒がなければA–Cがガイド、Bが滑動点。A–BとB–Cの2本なら角度固定。水色の表示順路をなぞって解除（逆方向も可）。点線は仕様未確定です。</p>
  <p><b>黄ストッパー：</b>ボタンを押して点を選ぶと設定・解除。部品を押すと設定を表示。重なった部品は選択した工具を優先し、繰り返し押すと順に切替。</p>
  <h3>調整する</h3>
@@ -181,6 +181,9 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 <script>
 'use strict';
 let exportTicket=0;
+// Editing preference only: the last explicitly committed RPM for a newly placed motor.
+// Do not infer it from selection, imported designs or Undo/Redo.
+let newMotorRPM=60;
 let rotationInput='90',lastPick=null,fileReadSerial=0,fileReadBusy=false;const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');let D={version:1,points:[],bars:[],constraints:[],motors:[]},seq=0,mode='black',sel=null,undo=[],redo=[],gesture=null,scale=8,w=0,h=0,snap=true,viewX=0,viewY=0;const clone=x=>JSON.parse(JSON.stringify(x)),id=()=>{if(seq<Number.MAX_SAFE_INTEGER)return ++seq;const used=designIds(D);let n=1;while(used.has(n))n++;return n},point=i=>D.points.find(p=>p.id===i),bar=i=>D.bars.find(b=>b.id===i),snapshot=()=>clone(D);function commit(before,forceDraft=false){const changed=JSON.stringify(before)!==JSON.stringify(D);if(changed){undo.push(before);redo=[];lastPick=null;resetExportView();}if(changed||forceDraft)rememberTabDraft();draw()}function edit(fn){let before=snapshot();fn();commit(before)}function restore(stack,other){if(!stack.length)return;const wasVisible=!D.points.length||D.points.some(pointInView);other.push(snapshot());D=stack.pop();sel=null;lastPick=null;resetExportView();rememberTabDraft();draw();if(wasVisible&&D.points.length&&!D.points.some(pointInView)&&!frameLoadedDesign())notice(fitLimitMessage,'warning')}function remove(){if(!sel)return;edit(()=>{if(sel.kind==='point'){let i=sel.id;D.points=D.points.filter(p=>p.id!==i);if(D.originId===i)delete D.originId;let removed=D.bars.filter(b=>b.a===i||b.b===i).map(b=>b.id);D.bars=D.bars.filter(b=>!removed.includes(b.id));D.constraints=D.constraints.filter(c=>![c.a,c.b,c.c].includes(i));D.motors=D.motors.filter(m=>m.a!==i&&m.b!==i)}else if(sel.kind==='motor'){D.motors=D.motors.filter(m=>m.id!==sel.id)}else if(sel.kind==='constraint'){D.constraints=D.constraints.filter(c=>c.id!==sel.id)}else{D.bars=D.bars.filter(b=>b.id!==sel.id)}sel=null})}// Camera center in world centimeters. Display state only; not included in D or Undo.
 // Severity is chosen at the event source, not inferred from message wording.
 function setMessage(id,message,severity='info'){const e=$(id);e.dataset.severity=severity;e.textContent=message}
@@ -279,7 +282,7 @@ function pendingConstraintReason(c){
  if(ac&&(ab||bc))return '2本の棒がAまたはCで接続されています。角度固定なら共通点をBにして水色拘束を作り直してください。スライダーなら棒を1本だけ残してください。';
  return '3点の棒の接続を確認してください。';
 }
-function finishMotor(g,x,y){let q=hit(x,y,g.pointerType==='touch');if(!g.start||!q||q.id===g.start.id)return;let [a,b]=[g.start.id,q.id].sort((a,b)=>a-b);let old=D.motors.find(m=>m.a===a&&m.b===b);if(old){D.motors=D.motors.filter(m=>m!==old);sel=null;return}let m={id:id(),a,b,rpm:60,direction:-1};D.motors.push(m);sel={kind:'motor',id:m.id}}
+function finishMotor(g,x,y){let q=hit(x,y,g.pointerType==='touch');if(!g.start||!q||q.id===g.start.id)return;let [a,b]=[g.start.id,q.id].sort((a,b)=>a-b);let old=D.motors.find(m=>m.a===a&&m.b===b);if(old){D.motors=D.motors.filter(m=>m!==old);sel=null;return}let m={id:id(),a,b,rpm:newMotorRPM,direction:-1};D.motors.push(m);sel={kind:'motor',id:m.id}}
 function hitMotor(x,y){return [...D.motors].reverse().find(m=>dist(x,y,screen(point(m.a)),screen(point(m.b)))<9)}
 // Single shared interpretation of all water-blue constraints. Stored stroke order is never rewritten.
 function constraintRole(c,has){
@@ -438,7 +441,7 @@ function motorPanel(){
  }
  if(!m)return;
  const {rpm:e,direction:d,rotation:a,rotate:b,mount:q}=motorUI;
- syncNumber(e,String(m.rpm),n=>{const r=Math.min(120,Math.max(1,n));edit(()=>m.rpm=r);if(r!==n)notice('回転数を1～120rpmに調整しました。','warning')},{label:'回転数'});
+ syncNumber(e,String(m.rpm),n=>{const r=Math.min(120,Math.max(1,n));edit(()=>{m.rpm=r;newMotorRPM=r});if(r!==n)notice('回転数を1～120rpmに調整しました。','warning')},{label:'回転数'});
  // Keep previous clamp behavior (rather than rejecting out-of-range RPM).
  e.min=1;e.max=120;e.setAttribute('inputmode','decimal');
  d.value=m.direction;d.onchange=()=>edit(()=>m.direction=+d.value);
