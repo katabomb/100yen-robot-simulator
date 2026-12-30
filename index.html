@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作144</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>100均ロボ エディター統合試作145</title>
 <style>
 :root{font:16px system-ui,sans-serif;color:#18233a;background:#f5f6f8;--line:#c6ced9;--blue:#34558a;--white:#fff;--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px)}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}
@@ -76,7 +76,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
 </style></head><body>
 <main id="editorApp">
  <header id="topbar">
-  <h1 class="brand">100均ロボシミュレーター<span class="version">試作144</span></h1>
+  <h1 class="brand">100均ロボシミュレーター<span class="version">試作145</span></h1>
   <div id="fileActions">
    <button id="jsonToggle" aria-expanded="false" aria-controls="jsonPanel">保存・読込</button>
    <details class="menu" id="sampleMenu"><summary class="menu-trigger">サンプル</summary><div class="popup" id="sampleList">
@@ -169,7 +169,7 @@ details.menu{position:relative}summary.menu-trigger{list-style:none;display:flex
  <p><b>黄ストッパー：</b>ボタンを押して点を選ぶと設定・解除。部品を押すと設定を表示。重なった部品は選択した工具を優先し、繰り返し押すと順に切替。</p>
  <h3>調整する</h3>
  <p><b>設計変更：</b>数値はEnter／次へ／欄外タップで確定、Escで取消。寸法変更は自動基準が基本。A・B・Cの基準ボタンで指定も可能。相対角度は「角度回転」で実行。スマホでは数値入力中の最初のキャンバスタップは入力確定のみ。</p>
- <p><b>手動駆動：</b>寸法を保ったまま白点をドラッグ。<b>表示：</b>PCは空白のマウスドラッグで視点移動。スマートフォン・タッチ操作は2本指で視点移動、指を広げたり縮めたりして拡大・縮小。1本指の空白ドラッグは何も変更しません。全体表示で機構を収めます。グリッドは1 cm、5 cmごとに濃い補助線。原点のX・Y軸はさらに濃く表示。<b>全体移動：</b>点をドラッグして機構自体を平行移動（吸着ONならその点を基準）。</p>
+ <p><b>手動駆動：</b>寸法を保ったまま白点をドラッグ。手動駆動のままJSONの上書き読み込み・追加マージもできます。<b>表示：</b>PCは空白のマウスドラッグで視点移動。スマートフォン・タッチ操作は2本指で視点移動、指を広げたり縮めたりして拡大・縮小。1本指の空白ドラッグは何も変更しません。全体表示で機構を収めます。グリッドは1 cm、5 cmごとに濃い補助線。原点のX・Y軸はさらに濃く表示。<b>全体移動：</b>点をドラッグして機構自体を平行移動（吸着ONならその点を基準）。</p>
  <h3>保存・共有</h3>
  <p>「保存・読込」で現在の設計をファイル保存・JSONコピー・設計URLコピーできます。別の設計を取り込むときは読込欄にファイルを選ぶかJSONを貼り付けます。同じタブの再読み込みでは、保存可能なブラウザーで直前の確定済み機構を復元します（Undo履歴は復元しません）。タブを閉じる前や作品を残すときはファイル保存してください。シミュレーション画面の「共有」で紹介文とURLを共有。GIF生成後は対応端末でGIF付き共有、非対応の場合はGIF保存と文章＋URLコピーを利用できます。GIF生成後の共有URLを開くと、共有時の条件で自動試走が始まります。「編集に戻る」で自由に改造できます。設計URLは従来どおり編集画面から始まります。別の共有URLを開いたとき、未編集ならそのまま切り替え、編集内容がある場合は確認します。</p></div></details></footer>
 </main>
@@ -884,7 +884,7 @@ function autoSelect(x,y,touch=false){
  const q=choices[j];sel={kind:q.kind,id:q.id};mode=q.mode;explicitStopper=false;
  lastPick={key,index:j,x:pos.x,y:pos.y};return true;
 }
-function select(kind,obj){sel=obj&&!(sel?.kind===kind&&sel.id===obj.id)?{kind,id:obj.id}:null}function line(a,b,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}function updateControls(){const keep=$('deform').value==='keep';for(const [name,active] of [['designMode',!keep],['manualMode',keep]]){$(name).classList.toggle('active',active);$(name).setAttribute('aria-pressed',String(active));}$('transformTrigger').classList.toggle('active',mode==='moveAll');$('transformTrigger').textContent=mode==='moveAll'?'全体移動中':'全体変換';$('mergeBlack').disabled=keep||!D.points.some((p,i)=>p.type==='black'&&D.points.slice(0,i).some(q=>q.type==='black'&&sameBlackPosition(p,q)));document.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=keep&&b.dataset.mode!=='white';b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode))});for(const i of ['clear','resizePct','resizeRange','resizeApply','rotateDeg','rotateAll','flipX','flipY','walkSample','brushSample','quadrupedSample','strandbeestSample','strandbeestCustomSample','twinSample','serialSample','crankRockerSample','sliderCrankSample','strandbeestLegSample','quadrupedLegSample','crankRockerTripodSample','singleArmSample','jsonReplace','jsonMerge','jsonFile'])$(i).disabled=keep;updateImportButtons();for(const i of ['back','del','originSet','originClear','undo','redo'])if(keep)$(i).disabled=true;if(keep){$('numericSettings').querySelectorAll('input[type=number],button').forEach(e=>e.disabled=true);$('motorSettings').querySelectorAll('input,button,select').forEach(e=>e.disabled=true)}}
+function select(kind,obj){sel=obj&&!(sel?.kind===kind&&sel.id===obj.id)?{kind,id:obj.id}:null}function line(a,b,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}function updateControls(){const keep=$('deform').value==='keep';for(const [name,active] of [['designMode',!keep],['manualMode',keep]]){$(name).classList.toggle('active',active);$(name).setAttribute('aria-pressed',String(active));}$('transformTrigger').classList.toggle('active',mode==='moveAll');$('transformTrigger').textContent=mode==='moveAll'?'全体移動中':'全体変換';$('mergeBlack').disabled=keep||!D.points.some((p,i)=>p.type==='black'&&D.points.slice(0,i).some(q=>q.type==='black'&&sameBlackPosition(p,q)));document.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=keep&&b.dataset.mode!=='white';b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode))});for(const i of ['clear','resizePct','resizeRange','resizeApply','rotateDeg','rotateAll','flipX','flipY','walkSample','brushSample','quadrupedSample','strandbeestSample','strandbeestCustomSample','twinSample','serialSample','crankRockerSample','sliderCrankSample','strandbeestLegSample','quadrupedLegSample','crankRockerTripodSample','singleArmSample'])$(i).disabled=keep;updateImportButtons();for(const i of ['back','del','originSet','originClear','undo','redo'])if(keep)$(i).disabled=true;if(keep){$('numericSettings').querySelectorAll('input[type=number],button').forEach(e=>e.disabled=true);$('motorSettings').querySelectorAll('input,button,select').forEach(e=>e.disabled=true)}}
 let showDimensions=false;function dimensionLabel(c,x,y,label){c.save();c.font="12px system-ui";c.textAlign="center";c.textBaseline="middle";c.lineWidth=3;c.strokeStyle="#fff";c.strokeText(label,x,y);c.fillStyle="#233c70";c.fillText(label,x,y);c.restore()}
 function drawDesignDimensions(){
  const labels=[],occupied=[];
@@ -1215,9 +1215,10 @@ function sameBlackPosition(p,q){return Math.hypot(p.x-q.x,p.y-q.y)<=0.0001}
 function unifyBlack(src){const d=clone(src),map=new Map(),keepers=[];for(const p of d.points){if(p.type!=='black')continue;const q=keepers.find(q=>sameBlackPosition(p,q));if(!q){keepers.push(p);continue}if(q.trace?.enabled&&p.trace?.enabled&&q.trace.color!==p.trace.color)throw new Error('軌跡色が異なる黒点があります');q.stopper=!!(q.stopper||p.stopper);if(p.trace?.enabled)q.trace=clone(p.trace);map.set(p.id,q.id)}const remap=i=>map.get(i)??i;d.points=d.points.filter(p=>!map.has(p.id));for(const k of ['bars','constraints','motors'])for(const v of d[k]){v.a=remap(v.a);v.b=remap(v.b);if(k==='constraints')v.c=remap(v.c);if(k==='motors'&&v.mount)v.mount.axis=remap(v.mount.axis);const refs=k==='constraints'?[v.a,v.b,v.c]:[v.a,v.b];if(new Set(refs).size!==refs.length)throw new Error('統合すると接続が退化します')}for(const k of ['bars','motors','constraints']){const seen=new Set();for(const v of d[k]){const key=k==='constraints'?[v.b,...[v.a,v.c].sort((a,b)=>a-b)].join(','):[v.a,v.b].sort((a,b)=>a-b).join(',');if(seen.has(key))throw new Error('統合後に重複接続が生じます');seen.add(key)}}if(d.originId!==undefined)d.originId=remap(d.originId);return {design:d,count:map.size}}
 $('mergeBlack').onclick=()=>{if(gesture||$('deform').value==='keep')return;try{const r=unifyBlack(D);if(r.count){edit(()=>{D=r.design;sel=null})}notice(`黒点 ${r.count} 個を統合しました。白点は変更していません。`)}catch(e){notice('黒点統合を中止：'+e.message,'warning')}};
 function fileNotice(t,severity='info'){notice(t,severity);setMessage('fileStatus',t,severity)}
-function updateImportButtons(){const disabled=$('deform').value==='keep'||fileReadBusy||!$('jsonText').value.trim();for(const id of ['jsonReplace','jsonMerge'])$(id).disabled=disabled}
+// Explicit JSON imports are allowed in either editing mode. Only an in-flight file read or empty input disables these controls.
+function updateImportButtons(){const disabled=fileReadBusy||!$('jsonText').value.trim();for(const id of ['jsonReplace','jsonMerge'])$(id).disabled=disabled}
 function importJSON(merge){
- if(gesture||fileReadBusy||$('deform').value==='keep')return;
+ if(gesture||fileReadBusy)return;
  const raw=$('jsonText').value;if(!raw.trim()){fileNotice('読み込むファイルを選ぶかJSONを貼り付けてください。','warning');return}
  try{
   const src=parseDesign(raw),adjusted=rpmNotice(src);normalizeRPM(src);
